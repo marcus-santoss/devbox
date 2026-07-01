@@ -1,0 +1,23 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "druid-broker",
+    "description": "broker service imported from druid.yaml"
+  },
+  "spec": {
+    "image": "apache/druid:30.0.0",
+    "ports": [
+      {
+        "target": 8082,
+        "published": 8082
+      }
+    ],
+    "volumes": [
+      {
+        "name": "broker_var",
+        "target": "/opt/druid/var"
+      }
+    ]
+  }
+}

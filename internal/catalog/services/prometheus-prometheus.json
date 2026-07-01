@@ -1,0 +1,23 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "prometheus-prometheus",
+    "description": "prometheus service imported from prometheus.yaml"
+  },
+  "spec": {
+    "image": "prom/prometheus:v2.51.0",
+    "ports": [
+      {
+        "target": 9090,
+        "published": 9090
+      }
+    ],
+    "volumes": [
+      {
+        "name": "prometheus_data",
+        "target": "/prometheus"
+      }
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "zeppelin",
+    "description": "zeppelin service imported from zeppelin.yaml"
+  },
+  "spec": {
+    "image": "docker.io/apache/zeppelin:0.11.1",
+    "ports": [
+      {
+        "target": 8080,
+        "published": 9090
+      }
+    ],
+    "env": {
+      "PYSPARK_PYTHON": "/opt/spark/python",
+      "SPARK_HOME": "/opt/spark",
+      "ZEPPELIN_KNN_ALLOW_CUSTOM_INTERPRETER": "true",
+      "ZEPPELIN_LOG_DIR": "/logs",
+      "ZEPPELIN_NOTEBOOK_DIR": "/notebook"
+    }
+  }
+}

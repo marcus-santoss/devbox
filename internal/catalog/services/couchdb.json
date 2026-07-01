@@ -1,0 +1,21 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "couchdb",
+    "description": "couchdb service imported from couchdb.yaml"
+  },
+  "spec": {
+    "image": "couchdb:3",
+    "ports": [
+      {
+        "target": 5984,
+        "published": 5984
+      }
+    ],
+    "env": {
+      "COUCHDB_PASSWORD": "${COUCHDB_PASSWORD:-}",
+      "COUCHDB_USER": "admin"
+    }
+  }
+}

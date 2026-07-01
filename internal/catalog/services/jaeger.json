@@ -1,0 +1,43 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "jaeger",
+    "description": "jaeger service imported from jaeger.yaml"
+  },
+  "spec": {
+    "image": "jaegertracing/all-in-one:1.54",
+    "ports": [
+      {
+        "target": 16686,
+        "published": 16686
+      },
+      {
+        "target": 6831,
+        "published": 6831
+      },
+      {
+        "target": 14268,
+        "published": 14268
+      },
+      {
+        "target": 4317,
+        "published": 4317
+      },
+      {
+        "target": 4318,
+        "published": 4318
+      }
+    ],
+    "env": {
+      "COLLECTOR_OTLP_ENABLED": "true",
+      "SPAN_STORAGE_TYPE": "badger"
+    },
+    "volumes": [
+      {
+        "name": "jaeger_data",
+        "target": "/var/lib/jaeger"
+      }
+    ]
+  }
+}

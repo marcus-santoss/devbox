@@ -1,0 +1,28 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "apisix-apisix",
+    "description": "apisix service imported from apisix.yaml"
+  },
+  "spec": {
+    "image": "apache/apisix:3.11-debian",
+    "ports": [
+      {
+        "target": 9080,
+        "published": 9080
+      },
+      {
+        "target": 9443,
+        "published": 9443
+      },
+      {
+        "target": 9187,
+        "published": 9187
+      }
+    ],
+    "env": {
+      "APISIX_DEFAULTS": "enable_admin: true\nadmin_api_version: v3\nadmin_key: admin@2020\n"
+    }
+  }
+}

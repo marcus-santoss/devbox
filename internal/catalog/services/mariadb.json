@@ -1,0 +1,23 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "mariadb",
+    "description": "mariadb service imported from mariadb.yaml"
+  },
+  "spec": {
+    "image": "mariadb:11.4",
+    "ports": [
+      {
+        "target": 3306,
+        "published": 3306
+      }
+    ],
+    "env": {
+      "MYSQL_DATABASE": "dev",
+      "MYSQL_PASSWORD": "${MYSQL_PASSWORD:-}",
+      "MYSQL_ROOT_PASSWORD": "${MYSQL_ROOT_PASSWORD:-}",
+      "MYSQL_USER": "dev"
+    }
+  }
+}

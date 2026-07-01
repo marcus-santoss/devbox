@@ -1,0 +1,26 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "cockroach-cockroachdb-admin-ui",
+    "description": "cockroachdb-admin-ui service imported from cockroach.yaml"
+  },
+  "spec": {
+    "image": "cockroachdb/cockroach:v24.1.2",
+    "ports": [
+      {
+        "target": 8090,
+        "published": 8090
+      }
+    ],
+    "env": {
+      "COCKROACH_HOST": "cockroachdb"
+    },
+    "volumes": [
+      {
+        "name": "cockroachdb_data",
+        "target": "/cockroach/cockroach-data"
+      }
+    ]
+  }
+}

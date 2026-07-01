@@ -1,0 +1,30 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "pinot-pinot-controller",
+    "description": "pinot-controller service imported from pinot.yaml"
+  },
+  "spec": {
+    "image": "apachepinot/pinot:1.2.0",
+    "ports": [
+      {
+        "target": 9000,
+        "published": 9000
+      },
+      {
+        "target": 8098,
+        "published": 8098
+      }
+    ],
+    "env": {
+      "JAVA_OPTS": "-Dplugins.dir=/opt/pinot/plugins -Dlog4j2.file.appender.Console.type=Console -Dlog4j2.file.appender.Console.layout.type=PatternLayout -Dlog4j2.file.appender.Console.layout.pattern=%d{yyyy-MM-dd HH:mm:ss} %p %c{1}: %m%n"
+    },
+    "volumes": [
+      {
+        "name": "pinot_controller_data",
+        "target": "/var/pinot/controller/data"
+      }
+    ]
+  }
+}

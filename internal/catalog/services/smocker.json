@@ -1,0 +1,21 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "smocker",
+    "description": "smocker service imported from smocker.yaml"
+  },
+  "spec": {
+    "image": "thiht/smocker:0.18.0",
+    "ports": [
+      {
+        "target": 8080,
+        "published": 8080
+      },
+      {
+        "target": 8081,
+        "published": 8081
+      }
+    ]
+  }
+}

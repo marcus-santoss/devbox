@@ -1,0 +1,22 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "keycloak",
+    "description": "keycloak service imported from keycloak.yaml"
+  },
+  "spec": {
+    "image": "quay.io/keycloak/keycloak:24.0-alpine",
+    "ports": [
+      {
+        "target": 8080,
+        "published": 8080
+      }
+    ],
+    "env": {
+      "KC_DB": "dev-file",
+      "KEYCLOAK_ADMIN": "admin",
+      "KEYCLOAK_ADMIN_PASSWORD": "${KEYCLOAK_ADMIN_PASSWORD:-}"
+    }
+  }
+}

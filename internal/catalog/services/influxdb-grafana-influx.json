@@ -1,0 +1,21 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "influxdb-grafana-influx",
+    "description": "grafana-influx service imported from influxdb.yaml"
+  },
+  "spec": {
+    "image": "grafana/grafana:10.4.0",
+    "ports": [
+      {
+        "target": 3000,
+        "published": 3002
+      }
+    ],
+    "env": {
+      "GF_SECURITY_ADMIN_PASSWORD": "${GF_SECURITY_ADMIN_PASSWORD:-}",
+      "GF_SECURITY_ADMIN_USER": "admin"
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "lakefs-lakefs",
+    "description": "lakefs service imported from lakefs.yaml"
+  },
+  "spec": {
+    "image": "docker.io/treeverse/lakefs:${VERSION:-latest}",
+    "ports": [
+      {
+        "target": 8000,
+        "published": 8000
+      }
+    ],
+    "env": {
+      "LAKECTL_SERVER_ENDPOINT_URL": "http://localhost:8000",
+      "LAKEFS_AUTH_ENCRYPT_SECRET_KEY": "${LAKEFS_AUTH_ENCRYPT_SECRET_KEY:-}",
+      "LAKEFS_BLOCKSTORE_LOCAL_PATH": "${LAKEFS_BLOCKSTORE_LOCAL_PATH:-/home/lakefs}",
+      "LAKEFS_BLOCKSTORE_S3_CREDENTIALS_ACCESS_KEY_ID": "${LAKEFS_BLOCKSTORE_S3_CREDENTIALS_ACCESS_KEY_ID:-}",
+      "LAKEFS_BLOCKSTORE_S3_CREDENTIALS_ACCESS_SECRET_KEY": "${LAKEFS_BLOCKSTORE_S3_CREDENTIALS_ACCESS_SECRET_KEY:-}",
+      "LAKEFS_BLOCKSTORE_S3_ENDPOINT": "${LAKEFS_BLOCKSTORE_S3_ENDPOINT:-}",
+      "LAKEFS_BLOCKSTORE_S3_FORCE_PATH_STYLE": "${LAKEFS_BLOCKSTORE_S3_FORCE_PATH_STYLE:-}",
+      "LAKEFS_BLOCKSTORE_TYPE": "${LAKEFS_BLOCKSTORE_TYPE:-local}",
+      "LAKEFS_COMMITTED_LOCAL_CACHE_DIR": "${LAKEFS_COMMITTED_LOCAL_CACHE_DIR:-/home/lakefs/.local_tier}",
+      "LAKEFS_DATABASE_CONNECTION_STRING": "${LAKEFS_DATABASE_CONNECTION_STRING:-postgres://lakefs:lakefs@postgres/postgres?sslmode=disable}",
+      "LAKEFS_DATABASE_TYPE": "local",
+      "LAKEFS_GATEWAYS_S3_DOMAIN_NAME": "${LAKEFS_GATEWAYS_S3_DOMAIN_NAME:-s3.local.lakefs.io:8000}",
+      "LAKEFS_INSTALLATION_ACCESS_KEY_ID": "${LAKEFS_INSTALLATION_ACCESS_KEY_ID:-}",
+      "LAKEFS_INSTALLATION_SECRET_ACCESS_KEY": "${LAKEFS_INSTALLATION_SECRET_ACCESS_KEY:-}",
+      "LAKEFS_INSTALLATION_USER_NAME": "${LAKEFS_INSTALLATION_USER_NAME:-everything-bagel}",
+      "LAKEFS_LOGGING_LEVEL": "${LAKEFS_LOGGING_LEVEL:-INFO}",
+      "LAKEFS_STATS_ENABLED": "${LAKEFS_STATS_ENABLED:-1}"
+    },
+    "volumes": [
+      {
+        "name": "lakefs_data",
+        "target": "/home/lakefs"
+      }
+    ]
+  }
+}

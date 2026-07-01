@@ -1,0 +1,3 @@
+#!/bin/bash
+# Wrapper para devbox - coloque em seu PATH
+python3 "$HOME/Containers/cli/devbox.py" "$@"

@@ -1,0 +1,23 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "mssql-server",
+    "description": "mssql-server service imported from mssql.yaml"
+  },
+  "spec": {
+    "image": "mcr.microsoft.com/mssql/server:2022-latest",
+    "ports": [
+      {
+        "target": 1433,
+        "published": 1433
+      }
+    ],
+    "env": {
+      "ACCEPT_EULA": "Y",
+      "MSSQL_PID": "Developer",
+      "SA_PASSWORD": "${SA_PASSWORD:-}",
+      "TZ": "America/Sao_Paulo"
+    }
+  }
+}

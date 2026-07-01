@@ -1,0 +1,34 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "flink-jobmanager",
+    "description": "jobmanager service imported from flink.yaml"
+  },
+  "spec": {
+    "image": "flink:1.19.1-scala_2.12-java11",
+    "ports": [
+      {
+        "target": 8081,
+        "published": 8081
+      }
+    ],
+    "env": {
+      "FLINK_PROPERTIES": "\njobmanager.rpc.address: jobmanager\nstate.backend: rocksdb\nexecution.checkpointing.interval: 60000\nstate.checkpoints.dir: file:///opt/flink/checkpoints\nstate.savepoints.dir: file:///opt/flink/savepoints\n"
+    },
+    "volumes": [
+      {
+        "name": "flink_checkpoints",
+        "target": "/opt/flink/checkpoints"
+      },
+      {
+        "name": "flink_savepoints",
+        "target": "/opt/flink/savepoints"
+      },
+      {
+        "name": "flink_logs",
+        "target": "/opt/flink/log"
+      }
+    ]
+  }
+}

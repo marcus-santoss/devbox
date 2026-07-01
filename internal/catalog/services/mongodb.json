@@ -1,0 +1,23 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "mongodb",
+    "description": "MongoDB document database"
+  },
+  "spec": {
+    "image": "mongo:8",
+    "ports": [
+      {
+        "target": 27017,
+        "published": 27017
+      }
+    ],
+    "volumes": [
+      {
+        "name": "mongodb_data",
+        "target": "/data/db"
+      }
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "pulsar-pulsar",
+    "description": "pulsar service imported from pulsar.yaml"
+  },
+  "spec": {
+    "image": "apachepulsar/pulsar:3.2.0",
+    "ports": [
+      {
+        "target": 8080,
+        "published": 8080
+      },
+      {
+        "target": 6650,
+        "published": 6650
+      }
+    ],
+    "env": {
+      "PULSAR_MEM": "-Xms512m -Xmx2g"
+    }
+  }
+}

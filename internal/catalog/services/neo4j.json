@@ -1,0 +1,41 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "neo4j",
+    "description": "neo4j service imported from neo4j.yaml"
+  },
+  "spec": {
+    "image": "neo4j:5.24",
+    "ports": [
+      {
+        "target": 7474,
+        "published": 7474
+      },
+      {
+        "target": 7687,
+        "published": 7687
+      }
+    ],
+    "env": {
+      "NEO4J_AUTH": "neo4j/admin@2020",
+      "NEO4J_PLUGINS": "[\"apoc\", \"graph-data-science\"]",
+      "NEO4J_dbms_memory_heap_initial__size": "512m",
+      "NEO4J_dbms_memory_heap_max__size": "2G"
+    },
+    "volumes": [
+      {
+        "name": "neo4j_data",
+        "target": "/data"
+      },
+      {
+        "name": "neo4j_logs",
+        "target": "/logs"
+      },
+      {
+        "name": "neo4j_plugins",
+        "target": "/plugins"
+      }
+    ]
+  }
+}

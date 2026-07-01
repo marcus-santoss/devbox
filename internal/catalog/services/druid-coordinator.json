@@ -1,0 +1,27 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "druid-coordinator",
+    "description": "coordinator service imported from druid.yaml"
+  },
+  "spec": {
+    "image": "apache/druid:30.0.0",
+    "ports": [
+      {
+        "target": 8081,
+        "published": 8081
+      }
+    ],
+    "volumes": [
+      {
+        "name": "druid_shared",
+        "target": "/opt/shared"
+      },
+      {
+        "name": "coordinator_var",
+        "target": "/opt/druid/var"
+      }
+    ]
+  }
+}

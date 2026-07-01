@@ -1,0 +1,11 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "golang",
+    "description": "golang service imported from golang.yaml"
+  },
+  "spec": {
+    "image": "golang:1.22-alpine"
+  }
+}

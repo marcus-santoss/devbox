@@ -1,0 +1,21 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "mage",
+    "description": "mage service imported from mage.yaml"
+  },
+  "spec": {
+    "image": "mageai/mageai:latest",
+    "ports": [
+      {
+        "target": 6789,
+        "published": 6789
+      },
+      {
+        "target": 6788,
+        "published": 6788
+      }
+    ]
+  }
+}

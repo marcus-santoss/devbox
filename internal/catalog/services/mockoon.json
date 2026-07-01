@@ -1,0 +1,20 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "mockoon",
+    "description": "mockoon service imported from mockoon.yaml"
+  },
+  "spec": {
+    "image": "mockserver/mockserver:latest",
+    "ports": [
+      {
+        "target": 1080,
+        "published": 3000
+      }
+    ],
+    "env": {
+      "MOCKSERVER_INITIALIZATION_JSON_PATH": "/config/init.json"
+    }
+  }
+}

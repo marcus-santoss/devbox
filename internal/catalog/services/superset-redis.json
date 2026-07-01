@@ -1,0 +1,11 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "superset-redis",
+    "description": "redis service imported from superset.yaml"
+  },
+  "spec": {
+    "image": "redis:7-alpine"
+  }
+}

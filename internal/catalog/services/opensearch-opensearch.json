@@ -1,0 +1,26 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "opensearch-opensearch",
+    "description": "opensearch service imported from opensearch.yaml"
+  },
+  "spec": {
+    "image": "opensearchproject/opensearch:3.0-alpine",
+    "ports": [
+      {
+        "target": 9200,
+        "published": 9200
+      },
+      {
+        "target": 9600,
+        "published": 9600
+      }
+    ],
+    "env": {
+      "DISABLE_INSTALL_DEMO_CONFIG": "true",
+      "OPENSEARCH_INITIAL_ADMIN_PASSWORD": "${OPENSEARCH_INITIAL_ADMIN_PASSWORD:-}",
+      "OPENSEARCH_JAVA_OPTS": "-Xms1g -Xmx1g"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "pyspark",
+    "description": "pyspark service imported from pyspark.yaml"
+  },
+  "spec": {
+    "image": "jupyter/pyspark-notebook:java-17.0.4",
+    "ports": [
+      {
+        "target": 8888,
+        "published": 8888
+      }
+    ]
+  }
+}

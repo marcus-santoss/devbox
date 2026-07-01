@@ -1,0 +1,25 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "nats",
+    "description": "nats service imported from nats.yaml"
+  },
+  "spec": {
+    "image": "nats:2.10-alpine",
+    "ports": [
+      {
+        "target": 4222,
+        "published": 4222
+      },
+      {
+        "target": 6222,
+        "published": 6222
+      },
+      {
+        "target": 8222,
+        "published": 8222
+      }
+    ]
+  }
+}

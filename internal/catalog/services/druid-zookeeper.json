@@ -1,0 +1,21 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "druid-zookeeper",
+    "description": "zookeeper service imported from druid.yaml"
+  },
+  "spec": {
+    "image": "zookeeper:3.9.2",
+    "ports": [
+      {
+        "target": 2181,
+        "published": 2181
+      }
+    ],
+    "env": {
+      "ZOO_MY_ID": "1",
+      "ZOO_SERVERS": "server.1=0.0.0.0:2888:3888"
+    }
+  }
+}

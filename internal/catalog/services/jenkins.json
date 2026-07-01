@@ -1,0 +1,21 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "jenkins",
+    "description": "jenkins service imported from jenkins.yaml"
+  },
+  "spec": {
+    "image": "docker.io/jenkins/jenkins:lts-jdk17",
+    "ports": [
+      {
+        "target": 8080,
+        "published": 8080
+      },
+      {
+        "target": 50000,
+        "published": 50000
+      }
+    ]
+  }
+}

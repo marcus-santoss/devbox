@@ -1,0 +1,27 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "wiremock",
+    "description": "wiremock service imported from wiremock.yaml"
+  },
+  "spec": {
+    "image": "wiremock/wiremock:3.6-alpine",
+    "ports": [
+      {
+        "target": 8080,
+        "published": 8080
+      },
+      {
+        "target": 8443,
+        "published": 8443
+      }
+    ],
+    "volumes": [
+      {
+        "name": "wiremock_data",
+        "target": "/home/wiremock"
+      }
+    ]
+  }
+}

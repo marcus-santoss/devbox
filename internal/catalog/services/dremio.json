@@ -1,0 +1,29 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "dremio",
+    "description": "dremio service imported from dremio.yaml"
+  },
+  "spec": {
+    "image": "dremio/dremio-oss:25.1.0",
+    "ports": [
+      {
+        "target": 9047,
+        "published": 9047
+      },
+      {
+        "target": 31010,
+        "published": 31010
+      },
+      {
+        "target": 32010,
+        "published": 32010
+      }
+    ],
+    "env": {
+      "DREMIO_MAX_MEMORY_SIZE_MB": "2048",
+      "DREMIO_MIN_MEMORY_SIZE_MB": "512"
+    }
+  }
+}

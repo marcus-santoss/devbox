@@ -1,0 +1,26 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "airflow-airflow",
+    "description": "airflow service imported from airflow.yaml"
+  },
+  "spec": {
+    "image": "apache/airflow:2.10-python3.12",
+    "ports": [
+      {
+        "target": 8080,
+        "published": 8080
+      }
+    ],
+    "env": {
+      "AIRFLOW_API__AUTH_BACKENDS": "basic",
+      "AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION": "true",
+      "AIRFLOW__CORE__EXECUTOR": "LocalExecutor",
+      "AIRFLOW__CORE__FERNET_KEY": "",
+      "AIRFLOW__CORE__LOAD_EXAMPLES": "false",
+      "AIRFLOW__DATABASE__SQL_ALCHEMY_CONN": "postgresql+psycopg2://airflow:airflow@postgres-airflow:5432/airflow",
+      "_PIP_ADDITIONAL_REQUIREMENTS": ""
+    }
+  }
+}

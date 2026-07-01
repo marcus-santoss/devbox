@@ -1,0 +1,31 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "rabbitmq",
+    "description": "rabbitmq service imported from rabbitmq.yaml"
+  },
+  "spec": {
+    "image": "rabbitmq:3.13-management-alpine",
+    "ports": [
+      {
+        "target": 5672,
+        "published": 5672
+      },
+      {
+        "target": 15672,
+        "published": 15672
+      }
+    ],
+    "env": {
+      "RABBITMQ_DEFAULT_PASS": "admin@2020",
+      "RABBITMQ_DEFAULT_USER": "admin"
+    },
+    "volumes": [
+      {
+        "name": "rabbitmq_data",
+        "target": "/var/lib/rabbitmq"
+      }
+    ]
+  }
+}

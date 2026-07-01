@@ -1,0 +1,31 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "minio",
+    "description": "S3-compatible object storage"
+  },
+  "spec": {
+    "image": "minio/minio:latest",
+    "ports": [
+      {
+        "target": 9000,
+        "published": 9000
+      },
+      {
+        "target": 9001,
+        "published": 9001
+      }
+    ],
+    "env": {
+      "MINIO_ROOT_PASSWORD": "devboxdevbox",
+      "MINIO_ROOT_USER": "devbox"
+    },
+    "volumes": [
+      {
+        "name": "minio_data",
+        "target": "/data"
+      }
+    ]
+  }
+}

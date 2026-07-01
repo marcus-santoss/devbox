@@ -1,0 +1,25 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "metabase-metabase-srv",
+    "description": "metabase-srv service imported from metabase.yaml"
+  },
+  "spec": {
+    "image": "metabase/metabase:v0.52.0",
+    "ports": [
+      {
+        "target": 3000,
+        "published": 3000
+      }
+    ],
+    "env": {
+      "MB_DB_FILE": "/metabase.db",
+      "MB_PLUGINS_DIR": "/plugins",
+      "MB_SITE_NAME": "My Metabase",
+      "MB_TIMEZONE": "America/Sao_Paulo",
+      "MGID": "${GID:-1000}",
+      "MUID": "${UID:-1000}"
+    }
+  }
+}

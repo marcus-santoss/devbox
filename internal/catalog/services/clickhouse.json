@@ -1,0 +1,33 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "clickhouse",
+    "description": "clickhouse service imported from clickhouse.yaml"
+  },
+  "spec": {
+    "image": "clickhouse/clickhouse-server:24.3-alpine",
+    "ports": [
+      {
+        "target": 8123,
+        "published": 8123
+      },
+      {
+        "target": 9000,
+        "published": 9000
+      }
+    ],
+    "env": {
+      "CLICKHOUSE_DB": "default",
+      "CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT": "1",
+      "CLICKHOUSE_PASSWORD": "${CLICKHOUSE_PASSWORD:-}",
+      "CLICKHOUSE_USER": "admin"
+    },
+    "volumes": [
+      {
+        "name": "clickhouse_data",
+        "target": "/var/lib/clickhouse"
+      }
+    ]
+  }
+}

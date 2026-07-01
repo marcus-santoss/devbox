@@ -1,0 +1,31 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "druid-middlemanager",
+    "description": "middlemanager service imported from druid.yaml"
+  },
+  "spec": {
+    "image": "apache/druid:30.0.0",
+    "ports": [
+      {
+        "target": 8091,
+        "published": 8091
+      },
+      {
+        "target": 8100,
+        "published": 8100
+      }
+    ],
+    "volumes": [
+      {
+        "name": "druid_shared",
+        "target": "/opt/shared"
+      },
+      {
+        "name": "middle_var",
+        "target": "/opt/druid/var"
+      }
+    ]
+  }
+}

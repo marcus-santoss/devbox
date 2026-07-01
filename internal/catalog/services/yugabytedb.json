@@ -1,0 +1,39 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "yugabytedb",
+    "description": "yugabytedb service imported from yugabyte.yaml"
+  },
+  "spec": {
+    "image": "yugabytedb/yugabyte:2.20.7.0-b100",
+    "ports": [
+      {
+        "target": 5433,
+        "published": 5433
+      },
+      {
+        "target": 9042,
+        "published": 9042
+      },
+      {
+        "target": 6379,
+        "published": 6379
+      },
+      {
+        "target": 7000,
+        "published": 7000
+      }
+    ],
+    "env": {
+      "YB_SKIP_FSYNC": "true",
+      "YUGABYTED_REMOTE_FLAG": "y"
+    },
+    "volumes": [
+      {
+        "name": "yugabyte_data",
+        "target": "/home/yugabyte/tserver/data"
+      }
+    ]
+  }
+}

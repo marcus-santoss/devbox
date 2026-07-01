@@ -1,0 +1,23 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "druid-router",
+    "description": "router service imported from druid.yaml"
+  },
+  "spec": {
+    "image": "apache/druid:30.0.0",
+    "ports": [
+      {
+        "target": 8888,
+        "published": 8888
+      }
+    ],
+    "volumes": [
+      {
+        "name": "router_var",
+        "target": "/opt/druid/var"
+      }
+    ]
+  }
+}

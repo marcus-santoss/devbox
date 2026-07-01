@@ -1,0 +1,36 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "mongodb-mongo",
+    "description": "mongo service imported from mongodb.yaml"
+  },
+  "spec": {
+    "image": "mongo:7.0",
+    "ports": [
+      {
+        "target": 27017,
+        "published": 27017
+      },
+      {
+        "target": 27018,
+        "published": 27018
+      }
+    ],
+    "env": {
+      "MONGO_INITDB_DATABASE": "admin",
+      "MONGO_INITDB_ROOT_PASSWORD": "${MONGO_INITDB_ROOT_PASSWORD:-}",
+      "MONGO_INITDB_ROOT_USERNAME": "admin"
+    },
+    "volumes": [
+      {
+        "name": "mongo_data",
+        "target": "/data/db"
+      },
+      {
+        "name": "mongo_configdb",
+        "target": "/data/configdb"
+      }
+    ]
+  }
+}

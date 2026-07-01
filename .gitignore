@@ -286,3 +286,12 @@ hugo.linux
 
 # End of https://www.toptal.com/developers/gitignore/api/go,goland+iml,godot,goland+all,goland,hugo
 session.txt
+
+# DevBox build/test artifacts
+/bin/
+/coverage.out
+/cmd/devbox/devbox
+
+# Python historical runtime artifacts
+__pycache__/
+*.py[cod]

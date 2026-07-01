@@ -1,0 +1,29 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "vault",
+    "description": "vault service imported from vault.yaml"
+  },
+  "spec": {
+    "image": "vault:1.16-alpine",
+    "ports": [
+      {
+        "target": 8200,
+        "published": 8200
+      }
+    ],
+    "env": {
+      "VAULT_ADDR": "http://127.0.0.1:8200",
+      "VAULT_API_ADDR": "http://vault:8200",
+      "VAULT_DEV_ROOT_TOKEN_ID": "${VAULT_DEV_ROOT_TOKEN_ID:-}",
+      "VAULT_UI": "1"
+    },
+    "volumes": [
+      {
+        "name": "vault_data",
+        "target": "/vault/file"
+      }
+    ]
+  }
+}

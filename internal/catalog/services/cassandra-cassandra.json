@@ -1,0 +1,36 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "cassandra-cassandra",
+    "description": "cassandra service imported from cassandra.yaml"
+  },
+  "spec": {
+    "image": "cassandra:4.1",
+    "ports": [
+      {
+        "target": 7000,
+        "published": 7000
+      },
+      {
+        "target": 9042,
+        "published": 9042
+      },
+      {
+        "target": 7199,
+        "published": 7199
+      },
+      {
+        "target": 7001,
+        "published": 7001
+      }
+    ],
+    "env": {
+      "CASSANDRA_CLUSTER_NAME": "my-cluster",
+      "CASSANDRA_DC": "dc1",
+      "CASSANDRA_RACK": "rack1",
+      "HEAP_NEWSIZE": "256M",
+      "MAX_HEAP_SIZE": "1G"
+    }
+  }
+}

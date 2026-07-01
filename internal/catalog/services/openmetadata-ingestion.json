@@ -1,0 +1,43 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "openmetadata-ingestion",
+    "description": "ingestion service imported from openmetadata.yaml"
+  },
+  "spec": {
+    "image": "docker.getcollate.io/openmetadata/ingestion:1.11.0",
+    "ports": [
+      {
+        "target": 8080,
+        "published": 8080
+      }
+    ],
+    "env": {
+      "AIRFLOW_DB": "${AIRFLOW_DB:-airflow_db}",
+      "AIRFLOW__API__AUTH_BACKENDS": "airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session",
+      "AIRFLOW__CORE__EXECUTOR": "LocalExecutor",
+      "AIRFLOW__OPENMETADATA_AIRFLOW_APIS__DAG_GENERATED_CONFIGS": "/opt/airflow/dag_generated_configs",
+      "DB_HOST": "${AIRFLOW_DB_HOST:-postgresql}",
+      "DB_PASSWORD": "${DB_PASSWORD:-}",
+      "DB_PORT": "${AIRFLOW_DB_PORT:-5432}",
+      "DB_PROPERTIES": "${AIRFLOW_DB_PROPERTIES:-}",
+      "DB_SCHEME": "${AIRFLOW_DB_SCHEME:-postgresql+psycopg2}",
+      "DB_USER": "${AIRFLOW_DB_USER:-airflow_user}"
+    },
+    "volumes": [
+      {
+        "name": "ingestion_volume_dag_airflow",
+        "target": "/opt/airflow/dag_generated_configs"
+      },
+      {
+        "name": "ingestion_volume_dags",
+        "target": "/opt/airflow/dags"
+      },
+      {
+        "name": "ingestion_volume_tmp",
+        "target": "/tmp"
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "trino-trino-coordinator",
+    "description": "trino-coordinator service imported from trino.yaml"
+  },
+  "spec": {
+    "image": "trinodb/trino:latest",
+    "ports": [
+      {
+        "target": 8080,
+        "published": 8080
+      }
+    ],
+    "env": {
+      "TRINO_CATALOG": "hive",
+      "TRINO_ENVIRONMENT": "production",
+      "TRINO_SCHEMA": "default"
+    },
+    "volumes": [
+      {
+        "name": "trino_etc",
+        "target": "/etc/trino"
+      }
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "argocd",
+    "description": "argocd service imported from argocd.yaml"
+  },
+  "spec": {
+    "image": "argocd:v2.13",
+    "ports": [
+      {
+        "target": 8080,
+        "published": 8080
+      },
+      {
+        "target": 9443,
+        "published": 9443
+      }
+    ],
+    "env": {
+      "ARGOCD_ADMIN_PASSWORD": "${ARGOCD_ADMIN_PASSWORD:-}",
+      "ARGOCD_SERVER_INSECURE": "true"
+    }
+  }
+}

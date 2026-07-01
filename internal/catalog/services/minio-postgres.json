@@ -1,0 +1,28 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "minio-postgres",
+    "description": "postgres service imported from minio.yaml"
+  },
+  "spec": {
+    "image": "postgres:15",
+    "ports": [
+      {
+        "target": 5432,
+        "published": 5432
+      }
+    ],
+    "env": {
+      "POSTGRES_DB": "metastore",
+      "POSTGRES_PASSWORD": "${POSTGRES_PASSWORD:-}",
+      "POSTGRES_USER": "hive"
+    },
+    "volumes": [
+      {
+        "name": "pg_data",
+        "target": "/var/lib/postgresql/data"
+      }
+    ]
+  }
+}

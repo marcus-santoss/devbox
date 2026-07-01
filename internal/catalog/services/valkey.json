@@ -1,0 +1,17 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "valkey",
+    "description": "Valkey in-memory data store"
+  },
+  "spec": {
+    "image": "valkey/valkey:8",
+    "ports": [
+      {
+        "target": 6379,
+        "published": 6379
+      }
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "tika",
+    "description": "tika service imported from tika.yaml"
+  },
+  "spec": {
+    "image": "apache/tika:2.9.1.0",
+    "ports": [
+      {
+        "target": 9998,
+        "published": 9998
+      }
+    ]
+  }
+}

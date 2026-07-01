@@ -1,0 +1,21 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "jupyter",
+    "description": "jupyter service imported from jupyter.yaml"
+  },
+  "spec": {
+    "image": "jupyter/base-notebook:latest",
+    "ports": [
+      {
+        "target": 8888,
+        "published": 8888
+      }
+    ],
+    "env": {
+      "JUPYTER_ENABLE_LAB": "yes",
+      "JUPYTER_TOKEN": "${JUPYTER_TOKEN:-}"
+    }
+  }
+}

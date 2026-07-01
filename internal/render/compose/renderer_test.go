@@ -1,0 +1,67 @@
+package compose
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"devbox/internal/catalog"
+)
+
+func TestRenderServicePostgresGolden(t *testing.T) {
+	catalog, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatalf("LoadDefault returned error: %v", err)
+	}
+	service, ok := catalog.FindService("postgres")
+	if !ok {
+		t.Fatal("expected postgres service to exist")
+	}
+
+	got := RenderService(service)
+	wantBytes, err := os.ReadFile("../../../testdata/compose/postgres.yaml")
+	if err != nil {
+		t.Fatalf("failed to read golden file: %v", err)
+	}
+	want := string(wantBytes)
+
+	if got != want {
+		t.Fatalf("rendered compose mismatch:\nwant:\n%s\ngot:\n%s", want, got)
+	}
+}
+
+func TestRenderServiceWithoutOptionalSections(t *testing.T) {
+	service := catalog.Service{
+		Metadata: catalog.Metadata{Name: "valkey"},
+		Spec: catalog.ServiceSpec{
+			Image: "valkey/valkey:8",
+		},
+	}
+
+	got := RenderService(service)
+	want := "services:\n  valkey:\n    image: valkey/valkey:8\n"
+	if got != want {
+		t.Fatalf("rendered compose mismatch: want %q, got %q", want, got)
+	}
+}
+
+func TestRenderDefaultCatalogServices(t *testing.T) {
+	catalog, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatalf("LoadDefault returned error: %v", err)
+	}
+
+	for _, service := range catalog.ListServices() {
+		got := RenderService(service)
+		required := []string{
+			"services:\n",
+			"  " + service.Metadata.Name + ":\n",
+			"    image: " + service.Spec.Image + "\n",
+		}
+		for _, text := range required {
+			if !strings.Contains(got, text) {
+				t.Fatalf("expected rendered %s compose to contain %q, got %q", service.Metadata.Name, text, got)
+			}
+		}
+	}
+}

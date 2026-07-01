@@ -1,0 +1,17 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "nodejs",
+    "description": "nodejs service imported from nodejs.yaml"
+  },
+  "spec": {
+    "image": "node:22-alpine",
+    "ports": [
+      {
+        "target": 3000,
+        "published": 3000
+      }
+    ]
+  }
+}

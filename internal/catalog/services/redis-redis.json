@@ -1,0 +1,23 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "redis-redis",
+    "description": "redis service imported from redis.yaml"
+  },
+  "spec": {
+    "image": "redis:7.4-alpine",
+    "ports": [
+      {
+        "target": 6379,
+        "published": 6379
+      }
+    ],
+    "volumes": [
+      {
+        "name": "redis_data",
+        "target": "/data"
+      }
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "druid-historical",
+    "description": "historical service imported from druid.yaml"
+  },
+  "spec": {
+    "image": "apache/druid:30.0.0",
+    "ports": [
+      {
+        "target": 8083,
+        "published": 8083
+      }
+    ],
+    "volumes": [
+      {
+        "name": "druid_shared",
+        "target": "/opt/shared"
+      },
+      {
+        "name": "historical_var",
+        "target": "/opt/druid/var"
+      }
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "localstack",
+    "description": "localstack service imported from localstack.yaml"
+  },
+  "spec": {
+    "image": "localstack/localstack:3.1-alpine",
+    "ports": [
+      {
+        "target": 4566,
+        "published": 4566
+      }
+    ],
+    "env": {
+      "DEBUG": "1",
+      "DOCKER_HOST": "unix:///var/run/docker.sock",
+      "EAGER_LOAD_LAMBDA": "1",
+      "LAMBDA_EXECUTOR": "docker",
+      "SERVICES": "s3,lambda,dynamodb,ec2,iam,sns,sqs,kinesis,firehose"
+    },
+    "volumes": [
+      {
+        "name": "localstack_data",
+        "target": "/var/lib/localstack"
+      }
+    ]
+  }
+}

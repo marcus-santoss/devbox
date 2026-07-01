@@ -1,0 +1,17 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "nginx",
+    "description": "Nginx web server"
+  },
+  "spec": {
+    "image": "nginx:1.27",
+    "ports": [
+      {
+        "target": 80,
+        "published": 8080
+      }
+    ]
+  }
+}
