@@ -11,12 +11,13 @@ import (
 
 const APIVersion = "devbox/v1"
 
-//go:embed services/*.json
+//go:embed services/*.json stacks/*.json
 var defaultManifestFS embed.FS
 
-// Catalog contains the local DevBox service catalog.
+// Catalog contains the local DevBox catalog.
 type Catalog struct {
 	Services []Service `json:"services"`
+	Stacks   []Stack   `json:"stacks"`
 }
 
 // Metadata describes a catalog item.
@@ -31,6 +32,19 @@ type Service struct {
 	Kind       string      `json:"kind"`
 	Metadata   Metadata    `json:"metadata"`
 	Spec       ServiceSpec `json:"spec"`
+}
+
+// Stack is a named group of Services.
+type Stack struct {
+	APIVersion string    `json:"apiVersion"`
+	Kind       string    `json:"kind"`
+	Metadata   Metadata  `json:"metadata"`
+	Spec       StackSpec `json:"spec"`
+}
+
+// StackSpec contains Stack composition defaults.
+type StackSpec struct {
+	Services []string `json:"services"`
 }
 
 // ServiceSpec contains runtime-independent service defaults.
@@ -55,32 +69,71 @@ type Volume struct {
 
 // LoadDefault returns the embedded local manifest catalog used by the MVP.
 func LoadDefault() (*Catalog, error) {
-	return LoadFromFS(defaultManifestFS, "services")
+	return LoadFromFSDirs(defaultManifestFS, "services", "stacks")
 }
 
 // LoadFromFS loads Service manifests from a filesystem directory.
 func LoadFromFS(fsys fs.FS, dir string) (*Catalog, error) {
-	paths, err := fs.Glob(fsys, dir+"/*.json")
+	return LoadFromFSDirs(fsys, dir, "")
+}
+
+// LoadFromFSDirs loads Service and Stack manifests from filesystem directories.
+func LoadFromFSDirs(fsys fs.FS, servicesDir string, stacksDir string) (*Catalog, error) {
+	if servicesDir == "" {
+		return nil, errors.New("services directory is required")
+	}
+	servicePaths, err := fs.Glob(fsys, servicesDir+"/*.json")
 	if err != nil {
 		return nil, err
 	}
-	if len(paths) == 0 {
-		return nil, fmt.Errorf("no service manifests found in %s", dir)
+	if len(servicePaths) == 0 {
+		return nil, fmt.Errorf("no service manifests found in %s", servicesDir)
 	}
-	sort.Strings(paths)
+	sort.Strings(servicePaths)
 
-	catalog := &Catalog{Services: make([]Service, 0, len(paths))}
-	for _, path := range paths {
+	catalog := &Catalog{Services: make([]Service, 0, len(servicePaths))}
+	for _, path := range servicePaths {
 		service, err := loadServiceManifest(fsys, path)
 		if err != nil {
 			return nil, err
 		}
 		catalog.Services = append(catalog.Services, service)
 	}
+	if stacksDir != "" {
+		stackPaths, err := fs.Glob(fsys, stacksDir+"/*.json")
+		if err != nil {
+			return nil, err
+		}
+		sort.Strings(stackPaths)
+		catalog.Stacks = make([]Stack, 0, len(stackPaths))
+		for _, path := range stackPaths {
+			stack, err := loadStackManifest(fsys, path)
+			if err != nil {
+				return nil, err
+			}
+			catalog.Stacks = append(catalog.Stacks, stack)
+		}
+	}
 	if err := catalog.Validate(); err != nil {
 		return nil, err
 	}
 	return catalog, nil
+}
+
+func loadStackManifest(fsys fs.FS, path string) (Stack, error) {
+	file, err := fsys.Open(path)
+	if err != nil {
+		return Stack{}, err
+	}
+	defer file.Close()
+
+	var stack Stack
+	decoder := json.NewDecoder(file)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&stack); err != nil {
+		return Stack{}, fmt.Errorf("failed to decode stack manifest %s: %w", path, err)
+	}
+	return stack, nil
 }
 
 func loadServiceManifest(fsys fs.FS, path string) (Service, error) {
@@ -139,6 +192,37 @@ func (c *Catalog) Validate() error {
 		}
 		seen[service.Metadata.Name] = struct{}{}
 	}
+	serviceNames := seen
+	stackSeen := make(map[string]struct{}, len(c.Stacks))
+	for _, stack := range c.Stacks {
+		if stack.APIVersion != APIVersion {
+			return errors.New("stack has unsupported apiVersion")
+		}
+		if stack.Kind != "Stack" {
+			return errors.New("catalog item kind must be Stack")
+		}
+		if stack.Metadata.Name == "" {
+			return errors.New("stack metadata.name is required")
+		}
+		if stack.Metadata.Description == "" {
+			return errors.New("stack metadata.description is required")
+		}
+		if len(stack.Spec.Services) == 0 {
+			return errors.New("stack spec.services is required")
+		}
+		for _, serviceName := range stack.Spec.Services {
+			if serviceName == "" {
+				return errors.New("stack spec.services entries must not be empty")
+			}
+			if _, ok := serviceNames[serviceName]; !ok {
+				return fmt.Errorf("stack references unknown service: %s", serviceName)
+			}
+		}
+		if _, exists := stackSeen[stack.Metadata.Name]; exists {
+			return errors.New("stack names must be unique")
+		}
+		stackSeen[stack.Metadata.Name] = struct{}{}
+	}
 	return nil
 }
 
@@ -159,4 +243,43 @@ func (c *Catalog) FindService(name string) (Service, bool) {
 		}
 	}
 	return Service{}, false
+}
+
+// ListStacks returns stacks sorted by name.
+func (c *Catalog) ListStacks() []Stack {
+	stacks := append([]Stack(nil), c.Stacks...)
+	sort.Slice(stacks, func(i, j int) bool {
+		return stacks[i].Metadata.Name < stacks[j].Metadata.Name
+	})
+	return stacks
+}
+
+// FindStack returns a stack by name.
+func (c *Catalog) FindStack(name string) (Stack, bool) {
+	for _, stack := range c.Stacks {
+		if stack.Metadata.Name == name {
+			return stack, true
+		}
+	}
+	return Stack{}, false
+}
+
+// ResolveStackServices returns Stack Services in manifest order.
+func (c *Catalog) ResolveStackServices(stack Stack) ([]Service, error) {
+	services := make([]Service, 0, len(stack.Spec.Services))
+	ports := map[int]string{}
+	for _, serviceName := range stack.Spec.Services {
+		service, ok := c.FindService(serviceName)
+		if !ok {
+			return nil, fmt.Errorf("stack references unknown service: %s", serviceName)
+		}
+		for _, port := range service.Spec.Ports {
+			if owner, exists := ports[port.Published]; exists {
+				return nil, fmt.Errorf("port %d is used by both %s and %s", port.Published, owner, service.Metadata.Name)
+			}
+			ports[port.Published] = service.Metadata.Name
+		}
+		services = append(services, service)
+	}
+	return services, nil
 }

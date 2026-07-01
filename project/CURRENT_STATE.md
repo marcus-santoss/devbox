@@ -4,7 +4,7 @@ _Last updated: 2026-07-01_
 
 ## Project Status
 
-DevBox has completed the first Go MVP milestones for the local Service workflow, the curated Service catalog and reliable local runtime diagnostics.
+DevBox has completed the first Go MVP milestones for the local Service workflow, the curated Service catalog, reliable local runtime diagnostics and the initial Stack workflow.
 
 The Go module has been promoted to the repository root using the standard Go layout:
 
@@ -150,9 +150,9 @@ These are not first-phase goals:
 - Prefer established industry terms over DevBox-specific vocabulary.
 - Build the tool that is useful every day before building the ambitious platform.
 
-## Completed MVP Through P2
+## Implemented MVP Through P3 Stacks
 
-The Go MVP is complete through the reliable local runtime milestone:
+The Go MVP implementation is complete through the initial Stack milestone:
 
 ```bash
 devbox doctor
@@ -166,6 +166,13 @@ devbox service status postgres
 devbox service restart postgres
 devbox service down postgres
 devbox service logs postgres
+devbox stack
+devbox stack help
+devbox stack list
+devbox stack info keycloak-local
+devbox stack render keycloak-local
+devbox stack up keycloak-local
+devbox stack down keycloak-local
 ```
 
 The Docker Compose renderer exists as an internal capability. The public `service render` command was removed during Pre-P1.
@@ -174,7 +181,7 @@ Latest validation:
 
 ```text
 go test ./...
-make coverage   # 90.8%
+make coverage   # 90.6%
 make build
 docker compose -f testdata/compose/postgres.yaml config
 manual CLI validation for imported Service manifests
@@ -182,16 +189,21 @@ manual Docker validation for service up/logs/down
 manual CLI validation for root help, service help and hidden service render
 ```
 
-The embedded Service catalog currently contains 104 JSON manifests: 5 curated MVP Services and 99 imported Services from `~/Containers/compose/*.yaml`.
+The embedded catalog currently contains:
+
+- 104 Service JSON manifests: 5 curated MVP Services and 99 imported Services from `~/Containers/compose/*.yaml`.
+- 4 Stack JSON manifests: `django-dev`, `fastapi-dev`, `keycloak-local` and `observability-local`.
 
 Real Docker execution for `up`, `logs` and `down` was validated successfully.
 
+Live Docker execution for `devbox stack up keycloak-local` is pending an explicit validation run.
+
 ## Next Implementation Step
 
-Start P3:
+Continue P3 with Local Architectures:
 
 ```text
-Define the current Stack manifest schema and implement the first Stack list/info workflow.
+Define the current Architecture manifest schema and implement the first Architecture list/info workflow.
 ```
 
 ## Recommended First Services

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"devbox/internal/catalog"
+	"devbox/internal/render/compose"
 	localruntime "devbox/internal/runtime"
 	"devbox/internal/version"
 )
@@ -36,6 +37,8 @@ type serviceRunner interface {
 	Logs(ctx context.Context, service catalog.Service) (localruntime.Result, error)
 	Status(ctx context.Context, service catalog.Service) (localruntime.Result, error)
 	Restart(ctx context.Context, service catalog.Service) (localruntime.Result, error)
+	UpStack(ctx context.Context, stack catalog.Stack, services []catalog.Service) (localruntime.Result, error)
+	DownStack(ctx context.Context, stack catalog.Stack) (localruntime.Result, error)
 	Doctor(ctx context.Context) error
 }
 
@@ -86,8 +89,64 @@ func NewWithServiceRunner(runner serviceRunner) *App {
 		Summary: "Manage Services",
 		Handler: app.runServiceCommand,
 	})
+	app.Register(Command{
+		Name:    "stack",
+		Summary: "Manage Stacks",
+		Handler: app.runStackCommand,
+	})
 
 	return app
+}
+
+func (a *App) runStackCommand(ctx Context) error {
+	if len(ctx.Args) == 0 {
+		return runStackHelp(ctx)
+	}
+	switch ctx.Args[0] {
+	case "help", "-h", "--help":
+		return runStackHelp(ctx)
+	case "list":
+		return runStackList(ctx)
+	case "info":
+		return runStackInfo(ctx)
+	case "render":
+		return runStackRender(ctx)
+	case "up":
+		return a.runStackUp(ctx)
+	case "down":
+		return a.runStackDown(ctx)
+	default:
+		_, _ = fmt.Fprintf(ctx.Stderr, "unknown stack subcommand: %s\n", ctx.Args[0])
+		return fmt.Errorf("unknown stack subcommand: %s", ctx.Args[0])
+	}
+}
+
+func runStackHelp(ctx Context) error {
+	_, err := fmt.Fprint(ctx.Stdout, stackHelp())
+	return err
+}
+
+func stackHelp() string {
+	return `DevBox Stack commands
+
+Usage:
+  devbox stack <subcommand>
+
+Available subcommands:
+  help          Show Stack command help
+  list          List available Stacks
+  info <name>   Show Stack details and Services
+  render <name> Render a Stack as Docker Compose YAML
+  up <name>     Start one Stack locally
+  down <name>   Stop one local Stack workspace
+
+Examples:
+  devbox stack list
+  devbox stack info keycloak-local
+  devbox stack render keycloak-local
+  devbox stack up keycloak-local
+  devbox stack down keycloak-local
+`
 }
 
 // Register adds a command and its aliases to the application.
@@ -227,6 +286,20 @@ func runServiceList(ctx Context) error {
 	return nil
 }
 
+func runStackList(ctx Context) error {
+	catalog, err := catalog.LoadDefault()
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "failed to load catalog: %v\n", err)
+		return err
+	}
+
+	_, _ = fmt.Fprintln(ctx.Stdout, "NAME                 DESCRIPTION")
+	for _, stack := range catalog.ListStacks() {
+		_, _ = fmt.Fprintf(ctx.Stdout, "%-20s %s\n", stack.Metadata.Name, stack.Metadata.Description)
+	}
+	return nil
+}
+
 func runServiceInfo(ctx Context) error {
 	if len(ctx.Args) < 2 {
 		_, _ = fmt.Fprint(ctx.Stderr, "service info requires a service name\n")
@@ -285,6 +358,30 @@ func runServiceInfo(ctx Context) error {
 	return nil
 }
 
+func runStackInfo(ctx Context) error {
+	stack, services, err := loadStackArg(ctx, "info")
+	if err != nil {
+		return err
+	}
+
+	_, _ = fmt.Fprintf(ctx.Stdout, "Name: %s\n", stack.Metadata.Name)
+	_, _ = fmt.Fprintf(ctx.Stdout, "Description: %s\n", stack.Metadata.Description)
+	_, _ = fmt.Fprintln(ctx.Stdout, "Services:")
+	for _, service := range services {
+		_, _ = fmt.Fprintf(ctx.Stdout, "  %s\n", service.Metadata.Name)
+	}
+	return nil
+}
+
+func runStackRender(ctx Context) error {
+	_, services, err := loadStackArg(ctx, "render")
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprint(ctx.Stdout, compose.RenderStack(services))
+	return err
+}
+
 func (a *App) runDoctor(ctx Context) error {
 	if a.serviceRunner == nil {
 		return fmt.Errorf("service runtime is not configured")
@@ -338,6 +435,44 @@ func (a *App) runServiceUp(ctx Context) error {
 	if opts.version != "" {
 		_, _ = fmt.Fprintf(ctx.Stdout, "Version: %s\n", opts.version)
 	}
+	_, _ = fmt.Fprintf(ctx.Stdout, "Workspace: %s\n", result.Workspace)
+	_, _ = fmt.Fprintf(ctx.Stdout, "Compose file: %s\n", result.ComposeFile)
+	return nil
+}
+
+func (a *App) runStackUp(ctx Context) error {
+	stack, services, err := loadStackArg(ctx, "up")
+	if err != nil {
+		return err
+	}
+	if a.serviceRunner == nil {
+		return fmt.Errorf("service runtime is not configured")
+	}
+	result, err := a.serviceRunner.UpStack(context.Background(), stack, services)
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "failed to start stack %s: %v\n", stack.Metadata.Name, err)
+		return err
+	}
+	_, _ = fmt.Fprintf(ctx.Stdout, "Stack %s started\n", stack.Metadata.Name)
+	_, _ = fmt.Fprintf(ctx.Stdout, "Workspace: %s\n", result.Workspace)
+	_, _ = fmt.Fprintf(ctx.Stdout, "Compose file: %s\n", result.ComposeFile)
+	return nil
+}
+
+func (a *App) runStackDown(ctx Context) error {
+	stack, _, err := loadStackArg(ctx, "down")
+	if err != nil {
+		return err
+	}
+	if a.serviceRunner == nil {
+		return fmt.Errorf("service runtime is not configured")
+	}
+	result, err := a.serviceRunner.DownStack(context.Background(), stack)
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "failed to stop stack %s: %v\n", stack.Metadata.Name, err)
+		return err
+	}
+	_, _ = fmt.Fprintf(ctx.Stdout, "Stack %s stopped\n", stack.Metadata.Name)
 	_, _ = fmt.Fprintf(ctx.Stdout, "Workspace: %s\n", result.Workspace)
 	_, _ = fmt.Fprintf(ctx.Stdout, "Compose file: %s\n", result.ComposeFile)
 	return nil
@@ -443,6 +578,32 @@ func loadServiceArg(ctx Context, subcommand string) (catalog.Service, string, er
 	}
 
 	return service, name, nil
+}
+
+func loadStackArg(ctx Context, subcommand string) (catalog.Stack, []catalog.Service, error) {
+	if len(ctx.Args) < 2 {
+		_, _ = fmt.Fprintf(ctx.Stderr, "stack %s requires a stack name\n", subcommand)
+		return catalog.Stack{}, nil, fmt.Errorf("stack %s requires a stack name", subcommand)
+	}
+
+	cat, err := catalog.LoadDefault()
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "failed to load catalog: %v\n", err)
+		return catalog.Stack{}, nil, err
+	}
+
+	name := ctx.Args[1]
+	stack, ok := cat.FindStack(name)
+	if !ok {
+		_, _ = fmt.Fprintf(ctx.Stderr, "stack not found: %s\n", name)
+		return catalog.Stack{}, nil, fmt.Errorf("stack not found: %s", name)
+	}
+	services, err := cat.ResolveStackServices(stack)
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "failed to resolve stack %s: %v\n", name, err)
+		return catalog.Stack{}, nil, err
+	}
+	return stack, services, nil
 }
 
 type serviceUpOptions struct {

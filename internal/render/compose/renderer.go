@@ -10,10 +10,34 @@ import (
 
 // RenderService renders one DevBox Service as Docker Compose YAML.
 func RenderService(service catalog.Service) string {
-	name := service.Metadata.Name
-	var b strings.Builder
+	return renderServices([]catalog.Service{service})
+}
 
+// RenderStack renders a resolved Stack as Docker Compose YAML.
+func RenderStack(services []catalog.Service) string {
+	return renderServices(services)
+}
+
+func renderServices(services []catalog.Service) string {
+	var b strings.Builder
 	b.WriteString("services:\n")
+	for _, service := range services {
+		renderService(&b, service)
+	}
+
+	volumes := uniqueVolumes(services)
+	if len(volumes) > 0 {
+		b.WriteString("\nvolumes:\n")
+		for _, volume := range volumes {
+			b.WriteString(fmt.Sprintf("  %s: {}\n", volume))
+		}
+	}
+
+	return b.String()
+}
+
+func renderService(b *strings.Builder, service catalog.Service) {
+	name := service.Metadata.Name
 	b.WriteString(fmt.Sprintf("  %s:\n", name))
 	b.WriteString(fmt.Sprintf("    image: %s\n", service.Spec.Image))
 
@@ -41,11 +65,21 @@ func RenderService(service catalog.Service) string {
 		for _, volume := range service.Spec.Volumes {
 			b.WriteString(fmt.Sprintf("      - %s:%s\n", volume.Name, volume.Target))
 		}
-		b.WriteString("\nvolumes:\n")
+	}
+}
+
+func uniqueVolumes(services []catalog.Service) []string {
+	seen := map[string]struct{}{}
+	var volumes []string
+	for _, service := range services {
 		for _, volume := range service.Spec.Volumes {
-			b.WriteString(fmt.Sprintf("  %s: {}\n", volume.Name))
+			if _, ok := seen[volume.Name]; ok {
+				continue
+			}
+			seen[volume.Name] = struct{}{}
+			volumes = append(volumes, volume.Name)
 		}
 	}
-
-	return b.String()
+	sort.Strings(volumes)
+	return volumes
 }

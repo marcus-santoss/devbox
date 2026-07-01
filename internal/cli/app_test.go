@@ -750,6 +750,263 @@ func TestRunServiceUnknownSubcommand(t *testing.T) {
 	}
 }
 
+func TestRunStackDefaultsToStackHelp(t *testing.T) {
+	app := New()
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	if err := app.Run([]string{"stack"}, &stdout, &stderr); err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+	output := stdout.String()
+	for _, text := range []string{"DevBox Stack commands", "devbox stack <subcommand>", "devbox stack up keycloak-local"} {
+		if !strings.Contains(output, text) {
+			t.Fatalf("expected stack help output to contain %q, got %q", text, output)
+		}
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("expected empty stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunStackHelp(t *testing.T) {
+	app := New()
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	if err := app.Run([]string{"stack", "help"}, &stdout, &stderr); err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+	output := stdout.String()
+	for _, text := range []string{"list", "info <name>", "render <name>", "up <name>", "down <name>"} {
+		if !strings.Contains(output, text) {
+			t.Fatalf("expected stack help output to contain %q, got %q", text, output)
+		}
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("expected empty stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunStackUnknownSubcommand(t *testing.T) {
+	app := New()
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"stack", "missing"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected error for unknown stack subcommand")
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("expected empty stdout, got %q", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "unknown stack subcommand: missing") {
+		t.Fatalf("expected unknown stack subcommand in stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunStackList(t *testing.T) {
+	app := New()
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	if err := app.Run([]string{"stack", "list"}, &stdout, &stderr); err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+	output := stdout.String()
+	for _, text := range []string{"NAME", "django-dev", "fastapi-dev", "keycloak-local", "observability-local"} {
+		if !strings.Contains(output, text) {
+			t.Fatalf("expected stack list output to contain %q, got %q", text, output)
+		}
+	}
+}
+
+func TestRunStackInfo(t *testing.T) {
+	app := New()
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	if err := app.Run([]string{"stack", "info", "keycloak-local"}, &stdout, &stderr); err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+	output := stdout.String()
+	for _, text := range []string{"Name: keycloak-local", "Services:", "postgres", "keycloak"} {
+		if !strings.Contains(output, text) {
+			t.Fatalf("expected stack info output to contain %q, got %q", text, output)
+		}
+	}
+}
+
+func TestRunStackRender(t *testing.T) {
+	app := New()
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	if err := app.Run([]string{"stack", "render", "keycloak-local"}, &stdout, &stderr); err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+	output := stdout.String()
+	for _, text := range []string{"services:", "  postgres:", "  keycloak:"} {
+		if !strings.Contains(output, text) {
+			t.Fatalf("expected stack render output to contain %q, got %q", text, output)
+		}
+	}
+}
+
+func TestRunStackRenderMissingName(t *testing.T) {
+	app := New()
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"stack", "render"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected error for missing stack name")
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("expected empty stdout, got %q", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "stack render requires a stack name") {
+		t.Fatalf("expected missing stack name in stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunStackUp(t *testing.T) {
+	runner := &fakeServiceRunner{result: localruntime.Result{Workspace: "/tmp/devbox/stacks/keycloak-local", ComposeFile: "/tmp/devbox/stacks/keycloak-local/docker-compose.yml"}}
+	app := NewWithServiceRunner(runner)
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	if err := app.Run([]string{"stack", "up", "keycloak-local"}, &stdout, &stderr); err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+	if runner.action != "stack-up" {
+		t.Fatalf("runner action mismatch: got %q", runner.action)
+	}
+	if !strings.Contains(stdout.String(), "Stack keycloak-local started") {
+		t.Fatalf("expected stack up output, got %q", stdout.String())
+	}
+}
+
+func TestRunStackUpMissingName(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"stack", "up"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected error for missing stack name")
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("expected empty stdout, got %q", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "stack up requires a stack name") {
+		t.Fatalf("expected missing stack name in stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunStackUpRuntimeError(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{err: errors.New("docker unavailable")})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"stack", "up", "keycloak-local"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected runtime error")
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("expected empty stdout, got %q", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "failed to start stack keycloak-local: docker unavailable") {
+		t.Fatalf("expected stack up runtime error in stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunStackDown(t *testing.T) {
+	runner := &fakeServiceRunner{result: localruntime.Result{Workspace: "/tmp/devbox/stacks/keycloak-local", ComposeFile: "/tmp/devbox/stacks/keycloak-local/docker-compose.yml"}}
+	app := NewWithServiceRunner(runner)
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	if err := app.Run([]string{"stack", "down", "keycloak-local"}, &stdout, &stderr); err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+	if runner.action != "stack-down" {
+		t.Fatalf("runner action mismatch: got %q", runner.action)
+	}
+	if !strings.Contains(stdout.String(), "Stack keycloak-local stopped") {
+		t.Fatalf("expected stack down output, got %q", stdout.String())
+	}
+}
+
+func TestRunStackDownMissingName(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"stack", "down"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected error for missing stack name")
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("expected empty stdout, got %q", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "stack down requires a stack name") {
+		t.Fatalf("expected missing stack name in stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunStackDownRuntimeError(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{err: errors.New("compose failed")})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"stack", "down", "keycloak-local"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected runtime error")
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("expected empty stdout, got %q", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "failed to stop stack keycloak-local: compose failed") {
+		t.Fatalf("expected stack down runtime error in stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunStackMissingName(t *testing.T) {
+	app := New()
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"stack", "info"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected error for missing stack name")
+	}
+	if !strings.Contains(stderr.String(), "stack info requires a stack name") {
+		t.Fatalf("expected missing stack name in stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunStackNotFound(t *testing.T) {
+	app := New()
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"stack", "info", "missing"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected error for missing stack")
+	}
+	if !strings.Contains(stderr.String(), "stack not found: missing") {
+		t.Fatalf("expected missing stack in stderr, got %q", stderr.String())
+	}
+}
+
+func TestImageWithVersionAddsTagWhenImageHasNoTag(t *testing.T) {
+	got := imageWithVersion("redis", "7")
+	if got != "redis:7" {
+		t.Fatalf("imageWithVersion mismatch: got %q", got)
+	}
+}
+
 func TestRegisterCustomCommand(t *testing.T) {
 	app := New()
 	app.Register(Command{
@@ -841,6 +1098,25 @@ func (f *fakeServiceRunner) Status(ctx context.Context, service catalog.Service)
 func (f *fakeServiceRunner) Restart(ctx context.Context, service catalog.Service) (localruntime.Result, error) {
 	f.action = "restart"
 	f.service = service
+	if f.err != nil {
+		return localruntime.Result{}, f.err
+	}
+	return f.result, nil
+}
+
+func (f *fakeServiceRunner) UpStack(ctx context.Context, stack catalog.Stack, services []catalog.Service) (localruntime.Result, error) {
+	f.action = "stack-up"
+	if len(services) > 0 {
+		f.service = services[0]
+	}
+	if f.err != nil {
+		return localruntime.Result{}, f.err
+	}
+	return f.result, nil
+}
+
+func (f *fakeServiceRunner) DownStack(ctx context.Context, stack catalog.Stack) (localruntime.Result, error) {
+	f.action = "stack-down"
 	if f.err != nil {
 		return localruntime.Result{}, f.err
 	}

@@ -14,6 +14,9 @@ func TestLoadDefault(t *testing.T) {
 	if len(catalog.Services) != 104 {
 		t.Fatalf("expected 104 default services, got %d", len(catalog.Services))
 	}
+	if len(catalog.Stacks) != 4 {
+		t.Fatalf("expected 4 default stacks, got %d", len(catalog.Stacks))
+	}
 }
 
 func TestLoadFromFS(t *testing.T) {
@@ -123,6 +126,94 @@ func TestFindServiceMissing(t *testing.T) {
 	}
 }
 
+func TestListStacksSortedByName(t *testing.T) {
+	catalog, err := LoadDefault()
+	if err != nil {
+		t.Fatalf("LoadDefault returned error: %v", err)
+	}
+
+	stacks := catalog.ListStacks()
+	names := []string{"django-dev", "fastapi-dev", "keycloak-local", "observability-local"}
+	for i, want := range names {
+		if stacks[i].Metadata.Name != want {
+			t.Fatalf("stack %d mismatch: want %q, got %q", i, want, stacks[i].Metadata.Name)
+		}
+	}
+}
+
+func TestFindStack(t *testing.T) {
+	catalog, err := LoadDefault()
+	if err != nil {
+		t.Fatalf("LoadDefault returned error: %v", err)
+	}
+
+	stack, ok := catalog.FindStack("keycloak-local")
+	if !ok {
+		t.Fatal("expected keycloak-local stack to exist")
+	}
+	if len(stack.Spec.Services) != 2 {
+		t.Fatalf("expected 2 services, got %d", len(stack.Spec.Services))
+	}
+}
+
+func TestFindStackMissing(t *testing.T) {
+	catalog, err := LoadDefault()
+	if err != nil {
+		t.Fatalf("LoadDefault returned error: %v", err)
+	}
+
+	if _, ok := catalog.FindStack("missing"); ok {
+		t.Fatal("expected missing stack not to exist")
+	}
+}
+
+func TestResolveStackServices(t *testing.T) {
+	catalog, err := LoadDefault()
+	if err != nil {
+		t.Fatalf("LoadDefault returned error: %v", err)
+	}
+	stack, ok := catalog.FindStack("keycloak-local")
+	if !ok {
+		t.Fatal("expected keycloak-local stack")
+	}
+
+	services, err := catalog.ResolveStackServices(stack)
+	if err != nil {
+		t.Fatalf("ResolveStackServices returned error: %v", err)
+	}
+	if services[0].Metadata.Name != "postgres" {
+		t.Fatalf("first service mismatch: got %q", services[0].Metadata.Name)
+	}
+	if services[1].Metadata.Name != "keycloak" {
+		t.Fatalf("second service mismatch: got %q", services[1].Metadata.Name)
+	}
+}
+
+func TestResolveStackServicesDetectsPortConflict(t *testing.T) {
+	catalog := &Catalog{
+		Services: []Service{
+			validService(func(service *Service) {
+				service.Metadata.Name = "postgres-a"
+				service.Spec.Ports = []Port{{Target: 5432, Published: 5432}}
+			}),
+			validService(func(service *Service) {
+				service.Metadata.Name = "postgres-b"
+				service.Spec.Ports = []Port{{Target: 5432, Published: 5432}}
+			}),
+		},
+	}
+	stack := Stack{
+		APIVersion: APIVersion,
+		Kind:       "Stack",
+		Metadata:   Metadata{Name: "conflict", Description: "conflict stack"},
+		Spec:       StackSpec{Services: []string{"postgres-a", "postgres-b"}},
+	}
+
+	if _, err := catalog.ResolveStackServices(stack); err == nil {
+		t.Fatal("expected port conflict")
+	}
+}
+
 func TestValidateRejectsUnsupportedAPIVersion(t *testing.T) {
 	catalog := &Catalog{Services: []Service{validService(func(service *Service) {
 		service.APIVersion = "devbox/v2"
@@ -222,6 +313,39 @@ func TestValidateRejectsMissingVolumeTarget(t *testing.T) {
 	}
 }
 
+func TestValidateRejectsInvalidStack(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(*Stack)
+	}{
+		{name: "apiVersion", change: func(stack *Stack) { stack.APIVersion = "devbox/v2" }},
+		{name: "kind", change: func(stack *Stack) { stack.Kind = "Service" }},
+		{name: "name", change: func(stack *Stack) { stack.Metadata.Name = "" }},
+		{name: "description", change: func(stack *Stack) { stack.Metadata.Description = "" }},
+		{name: "services", change: func(stack *Stack) { stack.Spec.Services = nil }},
+		{name: "empty service", change: func(stack *Stack) { stack.Spec.Services = []string{""} }},
+		{name: "unknown service", change: func(stack *Stack) { stack.Spec.Services = []string{"missing"} }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			stack := validStack(test.change)
+			catalog := &Catalog{Services: []Service{validService(nil)}, Stacks: []Stack{stack}}
+			if err := catalog.Validate(); err == nil {
+				t.Fatal("expected validation error")
+			}
+		})
+	}
+}
+
+func TestValidateRejectsDuplicateStacks(t *testing.T) {
+	stack := validStack(nil)
+	catalog := &Catalog{Services: []Service{validService(nil)}, Stacks: []Stack{stack, stack}}
+
+	if err := catalog.Validate(); err == nil {
+		t.Fatal("expected validation error")
+	}
+}
+
 func validService(change func(*Service)) Service {
 	service := Service{
 		APIVersion: APIVersion,
@@ -236,6 +360,22 @@ func validService(change func(*Service)) Service {
 		change(&service)
 	}
 	return service
+}
+
+func validStack(change func(*Stack)) Stack {
+	stack := Stack{
+		APIVersion: APIVersion,
+		Kind:       "Stack",
+		Metadata: Metadata{
+			Name:        "dev",
+			Description: "Development stack",
+		},
+		Spec: StackSpec{Services: []string{"postgres"}},
+	}
+	if change != nil {
+		change(&stack)
+	}
+	return stack
 }
 
 func serviceManifest(name string, image string) *fstest.MapFile {

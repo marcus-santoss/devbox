@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"devbox/internal/catalog"
-	"devbox/internal/render/compose"
+	compose "devbox/internal/render/compose"
 )
 
 // CommandRunner executes external commands.
@@ -126,6 +126,40 @@ func (e *Executor) Up(ctx context.Context, service catalog.Service) (Result, err
 	return Result{Workspace: workspace, ComposeFile: composeFile, MetadataFile: metadataFile}, nil
 }
 
+// UpStack renders a Stack into a workspace and starts it with Docker Compose.
+func (e *Executor) UpStack(ctx context.Context, stack catalog.Stack, services []catalog.Service) (Result, error) {
+	composeRunner, err := e.composeRunner()
+	if err != nil {
+		return Result{}, err
+	}
+	if err := composeRunner.CheckAvailable(ctx); err != nil {
+		return Result{}, err
+	}
+	if err := composeRunner.CheckDaemon(ctx); err != nil {
+		return Result{}, err
+	}
+	for _, service := range services {
+		if err := e.checkPorts(service); err != nil {
+			return Result{}, err
+		}
+	}
+
+	workspace, composeFile, metadataFile := e.stackPaths(stack)
+	if err := os.MkdirAll(workspace, 0o755); err != nil {
+		return Result{}, fmt.Errorf("failed to create stack workspace %s: %w", workspace, err)
+	}
+	if err := os.WriteFile(composeFile, []byte(compose.RenderStack(services)), 0o644); err != nil {
+		return Result{}, fmt.Errorf("failed to write compose file %s: %w", composeFile, err)
+	}
+	if err := writeStackMetadata(metadataFile, stack, services); err != nil {
+		return Result{}, err
+	}
+	if err := composeRunner.Up(ctx, workspace, composeFile); err != nil {
+		return Result{}, err
+	}
+	return Result{Workspace: workspace, ComposeFile: composeFile, MetadataFile: metadataFile}, nil
+}
+
 // Down stops a Service workspace with Docker Compose.
 func (e *Executor) Down(ctx context.Context, service catalog.Service) (Result, error) {
 	composeRunner, err := e.composeRunner()
@@ -142,6 +176,22 @@ func (e *Executor) Down(ctx context.Context, service catalog.Service) (Result, e
 		return Result{}, err
 	}
 
+	return Result{Workspace: workspace, ComposeFile: composeFile, MetadataFile: metadataFile}, nil
+}
+
+// DownStack stops a Stack workspace with Docker Compose.
+func (e *Executor) DownStack(ctx context.Context, stack catalog.Stack) (Result, error) {
+	composeRunner, err := e.composeRunner()
+	if err != nil {
+		return Result{}, err
+	}
+	workspace, composeFile, metadataFile := e.stackPaths(stack)
+	if err := requireComposeFile(composeFile); err != nil {
+		return Result{}, err
+	}
+	if err := composeRunner.Down(ctx, workspace, composeFile); err != nil {
+		return Result{}, err
+	}
 	return Result{Workspace: workspace, ComposeFile: composeFile, MetadataFile: metadataFile}, nil
 }
 
@@ -208,6 +258,11 @@ func (e *Executor) servicePaths(service catalog.Service) (string, string, string
 	return workspace, filepath.Join(workspace, "docker-compose.yml"), filepath.Join(workspace, "metadata.json")
 }
 
+func (e *Executor) stackPaths(stack catalog.Stack) (string, string, string) {
+	workspace := filepath.Join(e.WorkspaceRoot, "stacks", stack.Metadata.Name)
+	return workspace, filepath.Join(workspace, "docker-compose.yml"), filepath.Join(workspace, "metadata.json")
+}
+
 func (e *Executor) composeRunner() (ComposeRunner, error) {
 	if e.Compose != nil {
 		return e.Compose, nil
@@ -232,7 +287,7 @@ func (e *Executor) checkPorts(service catalog.Service) error {
 
 func requireComposeFile(composeFile string) error {
 	if _, err := os.Stat(composeFile); err != nil {
-		return fmt.Errorf("compose file not found at %s; run service up first", composeFile)
+		return fmt.Errorf("compose file not found at %s; run up first", composeFile)
 	}
 	return nil
 }
@@ -243,6 +298,33 @@ func writeMetadata(path string, service catalog.Service) error {
 		Image:       service.Spec.Image,
 		Target:      "local",
 		UpdatedAt:   time.Now().UTC().Format(time.RFC3339),
+	}
+	contents, err := json.MarshalIndent(metadata, "", "  ")
+	if err != nil {
+		return err
+	}
+	contents = append(contents, '\n')
+	if err := os.WriteFile(path, contents, 0o644); err != nil {
+		return fmt.Errorf("failed to write execution metadata %s: %w", path, err)
+	}
+	return nil
+}
+
+func writeStackMetadata(path string, stack catalog.Stack, services []catalog.Service) error {
+	serviceNames := make([]string, 0, len(services))
+	for _, service := range services {
+		serviceNames = append(serviceNames, service.Metadata.Name)
+	}
+	metadata := struct {
+		StackName string   `json:"stackName"`
+		Services  []string `json:"services"`
+		Target    string   `json:"target"`
+		UpdatedAt string   `json:"updatedAt"`
+	}{
+		StackName: stack.Metadata.Name,
+		Services:  serviceNames,
+		Target:    "local",
+		UpdatedAt: time.Now().UTC().Format(time.RFC3339),
 	}
 	contents, err := json.MarshalIndent(metadata, "", "  ")
 	if err != nil {

@@ -65,3 +65,28 @@ func TestRenderDefaultCatalogServices(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderStack(t *testing.T) {
+	catalog, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatalf("LoadDefault returned error: %v", err)
+	}
+	stack, ok := catalog.FindStack("keycloak-local")
+	if !ok {
+		t.Fatal("expected keycloak-local stack to exist")
+	}
+	services, err := catalog.ResolveStackServices(stack)
+	if err != nil {
+		t.Fatalf("ResolveStackServices returned error: %v", err)
+	}
+	got := RenderStack(services)
+	wantBytes, err := os.ReadFile("../../../testdata/compose/keycloak-local.yaml")
+	if err != nil {
+		t.Fatalf("failed to read golden file: %v", err)
+	}
+	want := string(wantBytes)
+
+	if got != want {
+		t.Fatalf("rendered stack compose mismatch:\nwant:\n%s\ngot:\n%s", want, got)
+	}
+}

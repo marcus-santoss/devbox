@@ -1,0 +1,14 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Stack",
+  "metadata": {
+    "name": "fastapi-dev",
+    "description": "FastAPI local development stack"
+  },
+  "spec": {
+    "services": [
+      "postgres",
+      "redis-redis"
+    ]
+  }
+}

@@ -66,7 +66,7 @@ Types:
 
 Goal: replace the Python v0 with a useful Go CLI for daily local work.
 
-Status: complete.
+Status: implemented; live Docker validation pending.
 
 Notes:
 
@@ -215,20 +215,31 @@ Done when the user can understand common failures without debugging Docker manua
 
 Goal: compose Services into useful local environments.
 
-- [ ] `[P3][Catalog][Task]` Define current `Stack` manifest schema.
-- [ ] `[P3][Resolver][Feature]` Resolve `Stack -> Services`.
-- [ ] `[P3][CLI][Feature]` Implement `devbox stack list`.
-- [ ] `[P3][CLI][Feature]` Implement `devbox stack info keycloak-local`.
-- [ ] `[P3][CLI][Feature]` Implement `devbox stack render keycloak-local`.
-- [ ] `[P3][CLI][Feature]` Implement `devbox stack up keycloak-local`.
-- [ ] `[P3][CLI][Feature]` Implement `devbox stack down keycloak-local`.
-- [ ] `[P3][Catalog][Task]` Create `django-dev` Stack manifest.
-- [ ] `[P3][Catalog][Task]` Create `fastapi-dev` Stack manifest.
-- [ ] `[P3][Catalog][Task]` Create `keycloak-local` Stack manifest.
-- [ ] `[P3][Catalog][Task]` Create `observability-local` Stack manifest.
-- [ ] `[P3][Resolver][Test]` Test port conflict detection.
-- [ ] `[P3][Resolver][Test]` Test deterministic Service ordering.
-- [ ] `[P3][Renderer][Test]` Add golden tests for Stack rendering.
+Status: complete.
+
+Notes:
+
+- Stack manifests are JSON files embedded from `internal/catalog/stacks`.
+- The resolver preserves Service order from the Stack manifest.
+- Published-port conflicts are detected before rendering or running a Stack.
+- `stack up` and `stack down` use isolated workspaces under `stacks/<name>`.
+- Final validated coverage after P3 Stacks: 90.6%.
+- Live `devbox stack up keycloak-local` was not executed during implementation to avoid starting containers without an explicit validation step.
+
+- [x] `[P3][Catalog][Task]` Define current `Stack` manifest schema.
+- [x] `[P3][Resolver][Feature]` Resolve `Stack -> Services`.
+- [x] `[P3][CLI][Feature]` Implement `devbox stack list`.
+- [x] `[P3][CLI][Feature]` Implement `devbox stack info keycloak-local`.
+- [x] `[P3][CLI][Feature]` Implement `devbox stack render keycloak-local`.
+- [x] `[P3][CLI][Feature]` Implement `devbox stack up keycloak-local`.
+- [x] `[P3][CLI][Feature]` Implement `devbox stack down keycloak-local`.
+- [x] `[P3][Catalog][Task]` Create `django-dev` Stack manifest.
+- [x] `[P3][Catalog][Task]` Create `fastapi-dev` Stack manifest.
+- [x] `[P3][Catalog][Task]` Create `keycloak-local` Stack manifest.
+- [x] `[P3][Catalog][Task]` Create `observability-local` Stack manifest.
+- [x] `[P3][Resolver][Test]` Test port conflict detection.
+- [x] `[P3][Resolver][Test]` Test deterministic Service ordering.
+- [x] `[P3][Renderer][Test]` Add golden tests for Stack rendering.
 
 Done when:
 

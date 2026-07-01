@@ -37,7 +37,7 @@ Coverage below 90% blocks milestone completion.
 Latest validated coverage:
 
 ```text
-90.8%
+90.6%
 ```
 
 ## Commands
@@ -55,10 +55,17 @@ devbox service status postgres
 devbox service restart postgres
 devbox service logs postgres
 devbox service down postgres
+devbox stack
+devbox stack help
+devbox stack list
+devbox stack info keycloak-local
+devbox stack render keycloak-local
+devbox stack up keycloak-local
+devbox stack down keycloak-local
 devbox doctor
 ```
 
-`devbox` without arguments shows the top-level help. `devbox service` without a subcommand shows the Service help.
+`devbox` without arguments shows the top-level help. `devbox service` without a subcommand shows the Service help. `devbox stack` without a subcommand shows the Stack help.
 
 The renderer is an internal system capability. `devbox service render` is intentionally not part of the public CLI.
 
@@ -71,21 +78,33 @@ Current catalog contents:
 - 5 curated MVP Services: `postgres`, `mongodb`, `valkey`, `nginx` and `minio`.
 - 99 imported Services generated from `~/Containers/compose/*.yaml`.
 - 104 Service manifests total.
+- 4 Stack manifests: `django-dev`, `fastapi-dev`, `keycloak-local` and `observability-local`.
 
 Multi-Service Compose files are split into individual manifests. Imported Services from those files use `<compose-file>-<service-name>` names, for example `druid-coordinator` and `postgres-pgadmin`.
 
 Sensitive environment values in imported manifests are sanitized to `${VAR:-}` placeholders. The curated MVP Services keep explicit local-only development defaults.
 
+## Stack Catalog
+
+Stack manifests are embedded from JSON files in `internal/catalog/stacks`.
+
+Each Stack declares an ordered list of Service names. DevBox resolves the Services from the catalog, preserves manifest order and rejects published-port conflicts before rendering or running the Stack.
+
+`keycloak-local` currently resolves to:
+
+- `postgres`
+- `keycloak`
+
 ## Local Runtime
 
-Before `service up`, DevBox checks:
+Before `service up` or `stack up`, DevBox checks:
 
 - Docker executable availability.
 - Docker Compose v2 availability.
 - Docker daemon reachability.
 - Published port availability.
 
-Each Service workspace stores:
+Each Service or Stack workspace stores:
 
 - `docker-compose.yml`
 - `metadata.json`
@@ -146,7 +165,7 @@ Historical implementation:
 
 ## Next Steps
 
-- Define the current Stack manifest schema.
-- Resolve `Stack -> Services`.
-- Implement `devbox stack list` and `devbox stack info`.
+- Start P3 Local Architectures with the active Architecture manifest schema.
+- Resolve `Architecture -> Stacks -> Services`.
+- Implement `devbox architecture list` and `devbox architecture info lakehouse-minimal`.
 - Keep coverage at or above 90%.

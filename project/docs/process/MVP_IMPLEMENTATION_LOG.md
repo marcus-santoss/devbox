@@ -351,3 +351,46 @@ Recommended next steps:
 2. Implement `devbox stack list`.
 3. Implement `devbox stack info keycloak-local`.
 4. Keep `coverage >= 90%` as a blocking gate.
+
+### 2026-07-01 — P3 Stack workflow
+
+Status: implemented; live Docker validation pending.
+
+Implemented:
+
+- JSON Stack manifest schema for the Go MVP.
+- Embedded Stack manifest catalog under `internal/catalog/stacks`.
+- Stack manifests for `django-dev`, `fastapi-dev`, `keycloak-local` and `observability-local`.
+- Catalog validation for Stack metadata, declared Services, duplicate names and unknown Service references.
+- Resolver for `Stack -> Services` with deterministic Service order.
+- Published-port conflict detection for resolved Stacks.
+- Docker Compose rendering for resolved Stacks.
+- Golden test for the `keycloak-local` rendered Compose output.
+- `devbox stack` and `devbox stack help`.
+- `devbox stack list`.
+- `devbox stack info keycloak-local`.
+- `devbox stack render keycloak-local`.
+- `devbox stack up keycloak-local`.
+- `devbox stack down keycloak-local`.
+- Runtime workspace support under `stacks/<name>`.
+- Stack execution metadata beside the rendered `docker-compose.yml`.
+
+Validation:
+
+```text
+go test ./...
+make coverage   # 90.6%
+make build
+./bin/devbox stack list
+./bin/devbox stack info keycloak-local
+./bin/devbox stack render keycloak-local
+```
+
+Note: live `./bin/devbox stack up keycloak-local` was not executed in this implementation step to avoid starting containers without an explicit validation run.
+
+Recommended next steps:
+
+1. Run live validation for `./bin/devbox stack up keycloak-local` and `./bin/devbox stack down keycloak-local`.
+2. Continue P3 with Local Architectures.
+3. Define the active Architecture manifest schema.
+4. Keep `coverage >= 90%` as a blocking gate.

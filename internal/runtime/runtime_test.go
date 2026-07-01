@@ -154,7 +154,188 @@ func TestExecutorDownReturnsMissingComposeError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected missing compose file error")
 	}
-	if !strings.Contains(err.Error(), "run service up first") {
+	if !strings.Contains(err.Error(), "run up first") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestExecutorUpStackWritesComposeMetadataAndRunsDockerCompose(t *testing.T) {
+	stack := testStack()
+	services := []catalog.Service{testServiceWithPort(), testKeycloakService()}
+	compose := &fakeComposeRunner{}
+	checkedPorts := []int{}
+	executor := &Executor{
+		WorkspaceRoot: t.TempDir(),
+		Compose:       compose,
+		PortChecker: PortCheckerFunc(func(published int) error {
+			checkedPorts = append(checkedPorts, published)
+			return nil
+		}),
+	}
+
+	result, err := executor.UpStack(context.Background(), stack, services)
+	if err != nil {
+		t.Fatalf("UpStack returned error: %v", err)
+	}
+
+	wantWorkspace := filepath.Join(executor.WorkspaceRoot, "stacks", "keycloak-local")
+	wantComposeFile := filepath.Join(wantWorkspace, "docker-compose.yml")
+	wantMetadataFile := filepath.Join(wantWorkspace, "metadata.json")
+	if result.Workspace != wantWorkspace {
+		t.Fatalf("workspace mismatch: want %q, got %q", wantWorkspace, result.Workspace)
+	}
+	if result.ComposeFile != wantComposeFile {
+		t.Fatalf("compose file mismatch: want %q, got %q", wantComposeFile, result.ComposeFile)
+	}
+	if result.MetadataFile != wantMetadataFile {
+		t.Fatalf("metadata file mismatch: want %q, got %q", wantMetadataFile, result.MetadataFile)
+	}
+	if !reflect.DeepEqual(compose.calls, []string{"check-available", "check-daemon", "up"}) {
+		t.Fatalf("compose calls mismatch: got %#v", compose.calls)
+	}
+	if !reflect.DeepEqual(checkedPorts, []int{5432, 8080}) {
+		t.Fatalf("checked ports mismatch: got %#v", checkedPorts)
+	}
+
+	contents, err := os.ReadFile(wantComposeFile)
+	if err != nil {
+		t.Fatalf("failed to read compose file: %v", err)
+	}
+	for _, text := range []string{"  postgres:", "  keycloak:", "keycloak_data: {}"} {
+		if !strings.Contains(string(contents), text) {
+			t.Fatalf("expected compose file to contain %q, got %q", text, string(contents))
+		}
+	}
+
+	metadata, err := os.ReadFile(wantMetadataFile)
+	if err != nil {
+		t.Fatalf("failed to read metadata file: %v", err)
+	}
+	for _, text := range []string{`"stackName": "keycloak-local"`, `"postgres"`, `"keycloak"`, `"target": "local"`} {
+		if !strings.Contains(string(metadata), text) {
+			t.Fatalf("expected metadata to contain %q, got %q", text, string(metadata))
+		}
+	}
+}
+
+func TestExecutorUpStackReturnsPortError(t *testing.T) {
+	executor := &Executor{
+		WorkspaceRoot: t.TempDir(),
+		Compose:       &fakeComposeRunner{},
+		PortChecker: PortCheckerFunc(func(published int) error {
+			return errors.New("address already in use")
+		}),
+	}
+
+	_, err := executor.UpStack(context.Background(), testStack(), []catalog.Service{testKeycloakService()})
+	if err == nil {
+		t.Fatal("expected port error")
+	}
+	if !strings.Contains(err.Error(), "port 8080 is not available") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestExecutorUpStackReturnsAvailabilityError(t *testing.T) {
+	wantErr := errors.New("docker missing")
+	executor := &Executor{
+		WorkspaceRoot: t.TempDir(),
+		Compose:       &fakeComposeRunner{errOn: "check-available", err: wantErr},
+	}
+
+	if _, err := executor.UpStack(context.Background(), testStack(), []catalog.Service{testService()}); !errors.Is(err, wantErr) {
+		t.Fatalf("expected availability error %v, got %v", wantErr, err)
+	}
+}
+
+func TestExecutorUpStackReturnsDaemonError(t *testing.T) {
+	wantErr := errors.New("daemon missing")
+	executor := &Executor{
+		WorkspaceRoot: t.TempDir(),
+		Compose:       &fakeComposeRunner{errOn: "check-daemon", err: wantErr},
+	}
+
+	if _, err := executor.UpStack(context.Background(), testStack(), []catalog.Service{testService()}); !errors.Is(err, wantErr) {
+		t.Fatalf("expected daemon error %v, got %v", wantErr, err)
+	}
+}
+
+func TestExecutorUpStackReturnsWorkspaceError(t *testing.T) {
+	rootFile := filepath.Join(t.TempDir(), "root-file")
+	if err := os.WriteFile(rootFile, []byte("not a directory"), 0o644); err != nil {
+		t.Fatalf("failed to create root file: %v", err)
+	}
+	executor := &Executor{
+		WorkspaceRoot: rootFile,
+		Compose:       &fakeComposeRunner{},
+	}
+
+	if _, err := executor.UpStack(context.Background(), testStack(), []catalog.Service{testService()}); err == nil {
+		t.Fatal("expected workspace error")
+	}
+}
+
+func TestExecutorUpStackReturnsComposeError(t *testing.T) {
+	wantErr := errors.New("compose failed")
+	executor := &Executor{
+		WorkspaceRoot: t.TempDir(),
+		Compose:       &fakeComposeRunner{errOn: "up", err: wantErr},
+	}
+
+	if _, err := executor.UpStack(context.Background(), testStack(), []catalog.Service{testService()}); !errors.Is(err, wantErr) {
+		t.Fatalf("expected compose error %v, got %v", wantErr, err)
+	}
+}
+
+func TestExecutorDownStackRunsDockerCompose(t *testing.T) {
+	stack := testStack()
+	compose := &fakeComposeRunner{}
+	executor := &Executor{
+		WorkspaceRoot: t.TempDir(),
+		Compose:       compose,
+	}
+	workspace, composeFile, _ := executor.stackPaths(stack)
+	writeComposeFixture(t, workspace, composeFile)
+
+	result, err := executor.DownStack(context.Background(), stack)
+	if err != nil {
+		t.Fatalf("DownStack returned error: %v", err)
+	}
+
+	if result.Workspace != workspace {
+		t.Fatalf("workspace mismatch: want %q, got %q", workspace, result.Workspace)
+	}
+	if !reflect.DeepEqual(compose.calls, []string{"down"}) {
+		t.Fatalf("compose calls mismatch: got %#v", compose.calls)
+	}
+}
+
+func TestExecutorDownStackReturnsComposeError(t *testing.T) {
+	stack := testStack()
+	wantErr := errors.New("down failed")
+	executor := &Executor{
+		WorkspaceRoot: t.TempDir(),
+		Compose:       &fakeComposeRunner{errOn: "down", err: wantErr},
+	}
+	workspace, composeFile, _ := executor.stackPaths(stack)
+	writeComposeFixture(t, workspace, composeFile)
+
+	if _, err := executor.DownStack(context.Background(), stack); !errors.Is(err, wantErr) {
+		t.Fatalf("expected down error %v, got %v", wantErr, err)
+	}
+}
+
+func TestExecutorDownStackReturnsMissingComposeError(t *testing.T) {
+	executor := &Executor{
+		WorkspaceRoot: t.TempDir(),
+		Compose:       &fakeComposeRunner{},
+	}
+
+	_, err := executor.DownStack(context.Background(), testStack())
+	if err == nil {
+		t.Fatal("expected missing compose file error")
+	}
+	if !strings.Contains(err.Error(), "run up first") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
@@ -620,4 +801,34 @@ func testServiceWithPort() catalog.Service {
 	service := testService()
 	service.Spec.Ports = []catalog.Port{{Published: 5432, Target: 5432}}
 	return service
+}
+
+func testKeycloakService() catalog.Service {
+	return catalog.Service{
+		APIVersion: catalog.APIVersion,
+		Kind:       "Service",
+		Metadata: catalog.Metadata{
+			Name:        "keycloak",
+			Description: "Keycloak identity server",
+		},
+		Spec: catalog.ServiceSpec{
+			Image:   "quay.io/keycloak/keycloak:24.0-alpine",
+			Ports:   []catalog.Port{{Published: 8080, Target: 8080}},
+			Volumes: []catalog.Volume{{Name: "keycloak_data", Target: "/opt/keycloak/data"}},
+		},
+	}
+}
+
+func testStack() catalog.Stack {
+	return catalog.Stack{
+		APIVersion: catalog.APIVersion,
+		Kind:       "Stack",
+		Metadata: catalog.Metadata{
+			Name:        "keycloak-local",
+			Description: "Local identity Stack",
+		},
+		Spec: catalog.StackSpec{
+			Services: []string{"postgres", "keycloak"},
+		},
+	}
 }
