@@ -318,3 +318,36 @@ go test ./...
 make coverage
 make build
 ```
+
+### 2026-07-01 — P2 reliable local runtime
+
+Status: complete.
+
+Implemented:
+
+- Internal `DockerCompose` wrapper for all Docker Compose calls.
+- `devbox doctor` for local runtime diagnostics.
+- `devbox service status <name>`.
+- `devbox service restart <name>`.
+- Runtime checks for missing Docker executable.
+- Runtime checks for missing Docker Compose v2.
+- Runtime checks for inactive or unreachable Docker daemon.
+- Published-port availability checks before `service up`.
+- Workspace creation and artifact persistence before execution.
+- `metadata.json` saved beside the generated `docker-compose.yml`.
+- Clearer error messages for common Docker and workspace failures.
+
+Validation:
+
+```text
+go test ./...
+make coverage   # 90.8%
+make build
+```
+
+Recommended next steps:
+
+1. Start P3 by defining the active Stack manifest schema.
+2. Implement `devbox stack list`.
+3. Implement `devbox stack info keycloak-local`.
+4. Keep `coverage >= 90%` as a blocking gate.

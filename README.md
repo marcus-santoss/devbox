@@ -37,7 +37,7 @@ Coverage below 90% blocks milestone completion.
 Latest validated coverage:
 
 ```text
-92.1%
+90.8%
 ```
 
 ## Commands
@@ -51,8 +51,11 @@ devbox service list
 devbox service info postgres
 devbox service up postgres
 devbox service up postgres --version 16
+devbox service status postgres
+devbox service restart postgres
 devbox service logs postgres
 devbox service down postgres
+devbox doctor
 ```
 
 `devbox` without arguments shows the top-level help. `devbox service` without a subcommand shows the Service help.
@@ -72,6 +75,22 @@ Current catalog contents:
 Multi-Service Compose files are split into individual manifests. Imported Services from those files use `<compose-file>-<service-name>` names, for example `druid-coordinator` and `postgres-pgadmin`.
 
 Sensitive environment values in imported manifests are sanitized to `${VAR:-}` placeholders. The curated MVP Services keep explicit local-only development defaults.
+
+## Local Runtime
+
+Before `service up`, DevBox checks:
+
+- Docker executable availability.
+- Docker Compose v2 availability.
+- Docker daemon reachability.
+- Published port availability.
+
+Each Service workspace stores:
+
+- `docker-compose.yml`
+- `metadata.json`
+
+`devbox doctor` runs the Docker and Docker Compose diagnostics without starting a Service.
 
 ## Documentation Map
 
@@ -127,8 +146,7 @@ Historical implementation:
 
 ## Next Steps
 
-- Improve runtime reliability checks.
-- Detect missing Docker installation before runtime execution.
-- Detect inactive Docker daemon before runtime execution.
-- Detect occupied ports before starting a Service.
+- Define the current Stack manifest schema.
+- Resolve `Stack -> Services`.
+- Implement `devbox stack list` and `devbox stack info`.
 - Keep coverage at or above 90%.

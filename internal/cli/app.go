@@ -34,6 +34,9 @@ type serviceRunner interface {
 	Up(ctx context.Context, service catalog.Service) (localruntime.Result, error)
 	Down(ctx context.Context, service catalog.Service) (localruntime.Result, error)
 	Logs(ctx context.Context, service catalog.Service) (localruntime.Result, error)
+	Status(ctx context.Context, service catalog.Service) (localruntime.Result, error)
+	Restart(ctx context.Context, service catalog.Service) (localruntime.Result, error)
+	Doctor(ctx context.Context) error
 }
 
 // App owns command registration and dispatch.
@@ -72,6 +75,11 @@ func NewWithServiceRunner(runner serviceRunner) *App {
 			_, err := fmt.Fprintf(ctx.Stdout, "devbox %s\n", version.Version)
 			return err
 		},
+	})
+	app.Register(Command{
+		Name:    "doctor",
+		Summary: "Check local runtime dependencies",
+		Handler: app.runDoctor,
 	})
 	app.Register(Command{
 		Name:    "service",
@@ -162,6 +170,10 @@ func (a *App) runServiceCommand(ctx Context) error {
 		return a.runServiceDown(ctx)
 	case "logs":
 		return a.runServiceLogs(ctx)
+	case "status":
+		return a.runServiceStatus(ctx)
+	case "restart":
+		return a.runServiceRestart(ctx)
 	default:
 		_, _ = fmt.Fprintf(ctx.Stderr, "unknown service subcommand: %s\n", ctx.Args[0])
 		return fmt.Errorf("unknown service subcommand: %s", ctx.Args[0])
@@ -186,12 +198,16 @@ Available subcommands:
   up <name> [--version v] Start one Service locally
   down <name>             Stop one local Service workspace
   logs <name>             Follow logs for one local Service workspace
+  status <name>           Show local runtime status for one Service
+  restart <name>          Restart one local Service workspace
 
 Examples:
   devbox service list
   devbox service info postgres
   devbox service up postgres
   devbox service up postgres --version 16
+  devbox service status postgres
+  devbox service restart postgres
   devbox service logs postgres
   devbox service down postgres
 `
@@ -269,6 +285,19 @@ func runServiceInfo(ctx Context) error {
 	return nil
 }
 
+func (a *App) runDoctor(ctx Context) error {
+	if a.serviceRunner == nil {
+		return fmt.Errorf("service runtime is not configured")
+	}
+	if err := a.serviceRunner.Doctor(context.Background()); err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "DevBox doctor failed: %v\n", err)
+		return err
+	}
+	_, _ = fmt.Fprintln(ctx.Stdout, "DevBox doctor passed")
+	_, _ = fmt.Fprintln(ctx.Stdout, "Docker and Docker Compose are available")
+	return nil
+}
+
 func (a *App) runServiceUp(ctx Context) error {
 	opts, err := parseServiceUpArgs(ctx.Args)
 	if err != nil {
@@ -314,23 +343,52 @@ func (a *App) runServiceUp(ctx Context) error {
 	return nil
 }
 
-func (a *App) runServiceLogs(ctx Context) error {
-	if len(ctx.Args) < 2 {
-		_, _ = fmt.Fprint(ctx.Stderr, "service logs requires a service name\n")
-		return fmt.Errorf("service logs requires a service name")
-	}
-
-	catalog, err := catalog.LoadDefault()
+func (a *App) runServiceStatus(ctx Context) error {
+	service, name, err := loadServiceArg(ctx, "status")
 	if err != nil {
-		_, _ = fmt.Fprintf(ctx.Stderr, "failed to load catalog: %v\n", err)
 		return err
 	}
 
-	name := ctx.Args[1]
-	service, ok := catalog.FindService(name)
-	if !ok {
-		_, _ = fmt.Fprintf(ctx.Stderr, "service not found: %s\n", name)
-		return fmt.Errorf("service not found: %s", name)
+	if a.serviceRunner == nil {
+		return fmt.Errorf("service runtime is not configured")
+	}
+	result, err := a.serviceRunner.Status(context.Background(), service)
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "failed to read service status %s: %v\n", name, err)
+		return err
+	}
+
+	_, _ = fmt.Fprintf(ctx.Stdout, "Service %s status checked\n", service.Metadata.Name)
+	_, _ = fmt.Fprintf(ctx.Stdout, "Workspace: %s\n", result.Workspace)
+	_, _ = fmt.Fprintf(ctx.Stdout, "Compose file: %s\n", result.ComposeFile)
+	return nil
+}
+
+func (a *App) runServiceRestart(ctx Context) error {
+	service, name, err := loadServiceArg(ctx, "restart")
+	if err != nil {
+		return err
+	}
+
+	if a.serviceRunner == nil {
+		return fmt.Errorf("service runtime is not configured")
+	}
+	result, err := a.serviceRunner.Restart(context.Background(), service)
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "failed to restart service %s: %v\n", name, err)
+		return err
+	}
+
+	_, _ = fmt.Fprintf(ctx.Stdout, "Service %s restarted\n", service.Metadata.Name)
+	_, _ = fmt.Fprintf(ctx.Stdout, "Workspace: %s\n", result.Workspace)
+	_, _ = fmt.Fprintf(ctx.Stdout, "Compose file: %s\n", result.ComposeFile)
+	return nil
+}
+
+func (a *App) runServiceLogs(ctx Context) error {
+	service, name, err := loadServiceArg(ctx, "logs")
+	if err != nil {
+		return err
 	}
 
 	if a.serviceRunner == nil {
@@ -345,22 +403,9 @@ func (a *App) runServiceLogs(ctx Context) error {
 }
 
 func (a *App) runServiceDown(ctx Context) error {
-	if len(ctx.Args) < 2 {
-		_, _ = fmt.Fprint(ctx.Stderr, "service down requires a service name\n")
-		return fmt.Errorf("service down requires a service name")
-	}
-
-	catalog, err := catalog.LoadDefault()
+	service, name, err := loadServiceArg(ctx, "down")
 	if err != nil {
-		_, _ = fmt.Fprintf(ctx.Stderr, "failed to load catalog: %v\n", err)
 		return err
-	}
-
-	name := ctx.Args[1]
-	service, ok := catalog.FindService(name)
-	if !ok {
-		_, _ = fmt.Fprintf(ctx.Stderr, "service not found: %s\n", name)
-		return fmt.Errorf("service not found: %s", name)
 	}
 
 	if a.serviceRunner == nil {
@@ -376,6 +421,28 @@ func (a *App) runServiceDown(ctx Context) error {
 	_, _ = fmt.Fprintf(ctx.Stdout, "Workspace: %s\n", result.Workspace)
 	_, _ = fmt.Fprintf(ctx.Stdout, "Compose file: %s\n", result.ComposeFile)
 	return nil
+}
+
+func loadServiceArg(ctx Context, subcommand string) (catalog.Service, string, error) {
+	if len(ctx.Args) < 2 {
+		_, _ = fmt.Fprintf(ctx.Stderr, "service %s requires a service name\n", subcommand)
+		return catalog.Service{}, "", fmt.Errorf("service %s requires a service name", subcommand)
+	}
+
+	cat, err := catalog.LoadDefault()
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "failed to load catalog: %v\n", err)
+		return catalog.Service{}, "", err
+	}
+
+	name := ctx.Args[1]
+	service, ok := cat.FindService(name)
+	if !ok {
+		_, _ = fmt.Fprintf(ctx.Stderr, "service not found: %s\n", name)
+		return catalog.Service{}, "", fmt.Errorf("service not found: %s", name)
+	}
+
+	return service, name, nil
 }
 
 type serviceUpOptions struct {

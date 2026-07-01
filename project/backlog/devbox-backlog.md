@@ -188,17 +188,26 @@ The first catalog-backed Services can be loaded from manifests and generate vali
 
 Goal: make local execution predictable and diagnosable.
 
-- [ ] `[P2][Runtime][Feature]` Create internal wrapper for `docker compose`.
-- [ ] `[P2][CLI][Feature]` Implement `devbox service status <name>`.
-- [ ] `[P2][CLI][Feature]` Implement `devbox service restart <name>`.
-- [ ] `[P2][Runtime][Feature]` Detect missing Docker installation.
-- [ ] `[P2][Runtime][Feature]` Detect Docker daemon not running.
-- [ ] `[P2][Runtime][Feature]` Detect occupied ports before execution.
-- [ ] `[P2][CLI][Feature]` Implement `devbox doctor`.
-- [ ] `[P2][Runtime][Task]` Create local workspace directory.
-- [ ] `[P2][Runtime][Task]` Save generated artifacts before execution.
-- [ ] `[P2][Runtime][Task]` Save minimal execution metadata.
-- [ ] `[P2][Quality][Task]` Improve error messages for common Docker failures.
+Status: complete.
+
+Notes:
+
+- Runtime execution now goes through an internal Docker Compose wrapper.
+- `service up` checks Docker, Docker Compose, Docker daemon and published ports before execution.
+- Service workspaces save `docker-compose.yml` and `metadata.json`.
+- Final validated coverage after P2: 90.8%.
+
+- [x] `[P2][Runtime][Feature]` Create internal wrapper for `docker compose`.
+- [x] `[P2][CLI][Feature]` Implement `devbox service status <name>`.
+- [x] `[P2][CLI][Feature]` Implement `devbox service restart <name>`.
+- [x] `[P2][Runtime][Feature]` Detect missing Docker installation.
+- [x] `[P2][Runtime][Feature]` Detect Docker daemon not running.
+- [x] `[P2][Runtime][Feature]` Detect occupied ports before execution.
+- [x] `[P2][CLI][Feature]` Implement `devbox doctor`.
+- [x] `[P2][Runtime][Task]` Create local workspace directory.
+- [x] `[P2][Runtime][Task]` Save generated artifacts before execution.
+- [x] `[P2][Runtime][Task]` Save minimal execution metadata.
+- [x] `[P2][Quality][Task]` Improve error messages for common Docker failures.
 
 Done when the user can understand common failures without debugging Docker manually.
 

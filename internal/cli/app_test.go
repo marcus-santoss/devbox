@@ -606,6 +606,133 @@ func TestRunServiceLogsRuntimeError(t *testing.T) {
 	}
 }
 
+func TestRunServiceStatus(t *testing.T) {
+	runner := &fakeServiceRunner{
+		result: localruntime.Result{
+			Workspace:   "/tmp/devbox/services/postgres",
+			ComposeFile: "/tmp/devbox/services/postgres/docker-compose.yml",
+		},
+	}
+	app := NewWithServiceRunner(runner)
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	if err := app.Run([]string{"service", "status", "postgres"}, &stdout, &stderr); err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+
+	if runner.action != "status" {
+		t.Fatalf("runner action mismatch: got %q", runner.action)
+	}
+	output := stdout.String()
+	for _, text := range []string{
+		"Service postgres status checked",
+		"Workspace: /tmp/devbox/services/postgres",
+		"Compose file: /tmp/devbox/services/postgres/docker-compose.yml",
+	} {
+		if !strings.Contains(output, text) {
+			t.Fatalf("expected service status output to contain %q, got %q", text, output)
+		}
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("expected empty stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunServiceStatusWithoutName(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"service", "status"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected error for missing service name")
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("expected empty stdout, got %q", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "service status requires a service name") {
+		t.Fatalf("expected missing service name in stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunServiceRestart(t *testing.T) {
+	runner := &fakeServiceRunner{
+		result: localruntime.Result{
+			Workspace:   "/tmp/devbox/services/postgres",
+			ComposeFile: "/tmp/devbox/services/postgres/docker-compose.yml",
+		},
+	}
+	app := NewWithServiceRunner(runner)
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	if err := app.Run([]string{"service", "restart", "postgres"}, &stdout, &stderr); err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+
+	if runner.action != "restart" {
+		t.Fatalf("runner action mismatch: got %q", runner.action)
+	}
+	output := stdout.String()
+	for _, text := range []string{
+		"Service postgres restarted",
+		"Workspace: /tmp/devbox/services/postgres",
+		"Compose file: /tmp/devbox/services/postgres/docker-compose.yml",
+	} {
+		if !strings.Contains(output, text) {
+			t.Fatalf("expected service restart output to contain %q, got %q", text, output)
+		}
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("expected empty stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunDoctor(t *testing.T) {
+	runner := &fakeServiceRunner{}
+	app := NewWithServiceRunner(runner)
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	if err := app.Run([]string{"doctor"}, &stdout, &stderr); err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+
+	if runner.action != "doctor" {
+		t.Fatalf("runner action mismatch: got %q", runner.action)
+	}
+	output := stdout.String()
+	for _, text := range []string{
+		"DevBox doctor passed",
+		"Docker and Docker Compose are available",
+	} {
+		if !strings.Contains(output, text) {
+			t.Fatalf("expected doctor output to contain %q, got %q", text, output)
+		}
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("expected empty stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunDoctorRuntimeError(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{err: errors.New("docker missing")})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"doctor"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected doctor error")
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("expected empty stdout, got %q", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "DevBox doctor failed: docker missing") {
+		t.Fatalf("expected doctor error in stderr, got %q", stderr.String())
+	}
+}
+
 func TestRunServiceUnknownSubcommand(t *testing.T) {
 	app := New()
 	var stdout bytes.Buffer
@@ -670,11 +797,13 @@ func TestHelpIncludesRegisteredCommand(t *testing.T) {
 
 type fakeServiceRunner struct {
 	service catalog.Service
+	action  string
 	result  localruntime.Result
 	err     error
 }
 
 func (f *fakeServiceRunner) Up(ctx context.Context, service catalog.Service) (localruntime.Result, error) {
+	f.action = "up"
 	f.service = service
 	if f.err != nil {
 		return localruntime.Result{}, f.err
@@ -683,6 +812,7 @@ func (f *fakeServiceRunner) Up(ctx context.Context, service catalog.Service) (lo
 }
 
 func (f *fakeServiceRunner) Down(ctx context.Context, service catalog.Service) (localruntime.Result, error) {
+	f.action = "down"
 	f.service = service
 	if f.err != nil {
 		return localruntime.Result{}, f.err
@@ -691,9 +821,33 @@ func (f *fakeServiceRunner) Down(ctx context.Context, service catalog.Service) (
 }
 
 func (f *fakeServiceRunner) Logs(ctx context.Context, service catalog.Service) (localruntime.Result, error) {
+	f.action = "logs"
 	f.service = service
 	if f.err != nil {
 		return localruntime.Result{}, f.err
 	}
 	return f.result, nil
+}
+
+func (f *fakeServiceRunner) Status(ctx context.Context, service catalog.Service) (localruntime.Result, error) {
+	f.action = "status"
+	f.service = service
+	if f.err != nil {
+		return localruntime.Result{}, f.err
+	}
+	return f.result, nil
+}
+
+func (f *fakeServiceRunner) Restart(ctx context.Context, service catalog.Service) (localruntime.Result, error) {
+	f.action = "restart"
+	f.service = service
+	if f.err != nil {
+		return localruntime.Result{}, f.err
+	}
+	return f.result, nil
+}
+
+func (f *fakeServiceRunner) Doctor(ctx context.Context) error {
+	f.action = "doctor"
+	return f.err
 }

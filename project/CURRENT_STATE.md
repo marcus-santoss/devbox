@@ -4,7 +4,7 @@ _Last updated: 2026-07-01_
 
 ## Project Status
 
-DevBox has completed the first Go MVP milestones for the local Service workflow and the curated Service catalog.
+DevBox has completed the first Go MVP milestones for the local Service workflow, the curated Service catalog and reliable local runtime diagnostics.
 
 The Go module has been promoted to the repository root using the standard Go layout:
 
@@ -150,17 +150,20 @@ These are not first-phase goals:
 - Prefer established industry terms over DevBox-specific vocabulary.
 - Build the tool that is useful every day before building the ambitious platform.
 
-## Completed MVP P0
+## Completed MVP Through P2
 
-The first Go MVP milestone is complete:
+The Go MVP is complete through the reliable local runtime milestone:
 
 ```bash
+devbox doctor
 devbox service list
 devbox service info postgres
 devbox service help
 devbox service
 devbox service up postgres
 devbox service up postgres --version 16
+devbox service status postgres
+devbox service restart postgres
 devbox service down postgres
 devbox service logs postgres
 ```
@@ -171,7 +174,7 @@ Latest validation:
 
 ```text
 go test ./...
-make coverage   # 92.1%
+make coverage   # 90.8%
 make build
 docker compose -f testdata/compose/postgres.yaml config
 manual CLI validation for imported Service manifests
@@ -185,10 +188,10 @@ Real Docker execution for `up`, `logs` and `down` was validated successfully.
 
 ## Next Implementation Step
 
-Start P2:
+Start P3:
 
 ```text
-Improve local runtime reliability: Docker detection, daemon checks, occupied port checks and clearer runtime errors.
+Define the current Stack manifest schema and implement the first Stack list/info workflow.
 ```
 
 ## Recommended First Services
