@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"devbox/internal/catalog"
@@ -160,6 +161,46 @@ func (e *Executor) UpStack(ctx context.Context, stack catalog.Stack, services []
 	return Result{Workspace: workspace, ComposeFile: composeFile, MetadataFile: metadataFile}, nil
 }
 
+// UpArchitecture renders an Architecture into a workspace and starts it with Docker Compose.
+func (e *Executor) UpArchitecture(ctx context.Context, architecture catalog.Architecture, profile string, stacks []catalog.Stack, services []catalog.Service) (Result, error) {
+	composeRunner, err := e.composeRunner()
+	if err != nil {
+		return Result{}, err
+	}
+	if err := composeRunner.CheckAvailable(ctx); err != nil {
+		return Result{}, err
+	}
+	if err := composeRunner.CheckDaemon(ctx); err != nil {
+		return Result{}, err
+	}
+	for _, service := range services {
+		if err := e.checkPorts(service); err != nil {
+			return Result{}, err
+		}
+	}
+
+	workspace, composeFile, metadataFile, readmeFile, diagramFile := e.architecturePaths(architecture)
+	if err := os.MkdirAll(workspace, 0o755); err != nil {
+		return Result{}, fmt.Errorf("failed to create architecture workspace %s: %w", workspace, err)
+	}
+	if err := os.WriteFile(composeFile, []byte(compose.RenderArchitecture(services)), 0o644); err != nil {
+		return Result{}, fmt.Errorf("failed to write compose file %s: %w", composeFile, err)
+	}
+	if err := writeArchitectureMetadata(metadataFile, architecture, profile, stacks, services); err != nil {
+		return Result{}, err
+	}
+	if err := writeArchitectureReadme(readmeFile, architecture, profile, stacks, services); err != nil {
+		return Result{}, err
+	}
+	if err := writeArchitectureDiagram(diagramFile, architecture, stacks, services); err != nil {
+		return Result{}, err
+	}
+	if err := composeRunner.Up(ctx, workspace, composeFile); err != nil {
+		return Result{}, err
+	}
+	return Result{Workspace: workspace, ComposeFile: composeFile, MetadataFile: metadataFile}, nil
+}
+
 // Down stops a Service workspace with Docker Compose.
 func (e *Executor) Down(ctx context.Context, service catalog.Service) (Result, error) {
 	composeRunner, err := e.composeRunner()
@@ -263,6 +304,15 @@ func (e *Executor) stackPaths(stack catalog.Stack) (string, string, string) {
 	return workspace, filepath.Join(workspace, "docker-compose.yml"), filepath.Join(workspace, "metadata.json")
 }
 
+func (e *Executor) architecturePaths(architecture catalog.Architecture) (string, string, string, string, string) {
+	workspace := filepath.Join(e.WorkspaceRoot, "architectures", architecture.Metadata.Name)
+	return workspace,
+		filepath.Join(workspace, "docker-compose.yml"),
+		filepath.Join(workspace, "metadata.json"),
+		filepath.Join(workspace, "README.md"),
+		filepath.Join(workspace, "graph.mmd")
+}
+
 func (e *Executor) composeRunner() (ComposeRunner, error) {
 	if e.Compose != nil {
 		return e.Compose, nil
@@ -335,6 +385,83 @@ func writeStackMetadata(path string, stack catalog.Stack, services []catalog.Ser
 		return fmt.Errorf("failed to write execution metadata %s: %w", path, err)
 	}
 	return nil
+}
+
+func writeArchitectureMetadata(path string, architecture catalog.Architecture, profile string, stacks []catalog.Stack, services []catalog.Service) error {
+	stackNames := make([]string, 0, len(stacks))
+	for _, stack := range stacks {
+		stackNames = append(stackNames, stack.Metadata.Name)
+	}
+	serviceNames := make([]string, 0, len(services))
+	for _, service := range services {
+		serviceNames = append(serviceNames, service.Metadata.Name)
+	}
+	metadata := struct {
+		ArchitectureName string   `json:"architectureName"`
+		Profile          string   `json:"profile,omitempty"`
+		Stacks           []string `json:"stacks"`
+		Services         []string `json:"services"`
+		Target           string   `json:"target"`
+		UpdatedAt        string   `json:"updatedAt"`
+	}{
+		ArchitectureName: architecture.Metadata.Name,
+		Profile:          profile,
+		Stacks:           stackNames,
+		Services:         serviceNames,
+		Target:           "local",
+		UpdatedAt:        time.Now().UTC().Format(time.RFC3339),
+	}
+	contents, err := json.MarshalIndent(metadata, "", "  ")
+	if err != nil {
+		return err
+	}
+	contents = append(contents, '\n')
+	if err := os.WriteFile(path, contents, 0o644); err != nil {
+		return fmt.Errorf("failed to write execution metadata %s: %w", path, err)
+	}
+	return nil
+}
+
+func writeArchitectureReadme(path string, architecture catalog.Architecture, profile string, stacks []catalog.Stack, services []catalog.Service) error {
+	var b strings.Builder
+	b.WriteString("# DevBox Architecture Workspace\n\n")
+	b.WriteString(fmt.Sprintf("Architecture: %s\n", architecture.Metadata.Name))
+	if profile != "" {
+		b.WriteString(fmt.Sprintf("Profile: %s\n", profile))
+	}
+	b.WriteString("Target: local\n\n")
+	b.WriteString("Stacks:\n")
+	for _, stack := range stacks {
+		b.WriteString(fmt.Sprintf("- %s\n", stack.Metadata.Name))
+	}
+	b.WriteString("\nServices:\n")
+	for _, service := range services {
+		b.WriteString(fmt.Sprintf("- %s\n", service.Metadata.Name))
+	}
+	return os.WriteFile(path, []byte(b.String()), 0o644)
+}
+
+func writeArchitectureDiagram(path string, architecture catalog.Architecture, stacks []catalog.Stack, services []catalog.Service) error {
+	var b strings.Builder
+	b.WriteString("graph TD\n")
+	b.WriteString(fmt.Sprintf("  architecture[%q]\n", "Architecture: "+architecture.Metadata.Name))
+	for _, stack := range stacks {
+		stackNode := "stack_" + sanitizeNodeID(stack.Metadata.Name)
+		b.WriteString(fmt.Sprintf("  %s[%q]\n", stackNode, "Stack: "+stack.Metadata.Name))
+		b.WriteString(fmt.Sprintf("  architecture --> %s\n", stackNode))
+		for _, serviceName := range stack.Spec.Services {
+			serviceNode := "service_" + sanitizeNodeID(serviceName)
+			b.WriteString(fmt.Sprintf("  %s[%q]\n", serviceNode, "Service: "+serviceName))
+			b.WriteString(fmt.Sprintf("  %s --> %s\n", stackNode, serviceNode))
+		}
+	}
+	return os.WriteFile(path, []byte(b.String()), 0o644)
+}
+
+func sanitizeNodeID(value string) string {
+	value = strings.ReplaceAll(value, "-", "_")
+	value = strings.ReplaceAll(value, ".", "_")
+	return value
 }
 
 // NewDockerCompose creates a Docker Compose wrapper.

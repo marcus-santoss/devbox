@@ -11,13 +11,14 @@ import (
 
 const APIVersion = "devbox/v1"
 
-//go:embed services/*.json stacks/*.json
+//go:embed services/*.json stacks/*.json architectures/*.json
 var defaultManifestFS embed.FS
 
 // Catalog contains the local DevBox catalog.
 type Catalog struct {
-	Services []Service `json:"services"`
-	Stacks   []Stack   `json:"stacks"`
+	Services      []Service      `json:"services"`
+	Stacks        []Stack        `json:"stacks"`
+	Architectures []Architecture `json:"architectures"`
 }
 
 // Metadata describes a catalog item.
@@ -47,6 +48,25 @@ type StackSpec struct {
 	Services []string `json:"services"`
 }
 
+// Architecture is a named group of Stacks.
+type Architecture struct {
+	APIVersion string           `json:"apiVersion"`
+	Kind       string           `json:"kind"`
+	Metadata   Metadata         `json:"metadata"`
+	Spec       ArchitectureSpec `json:"spec"`
+}
+
+// ArchitectureSpec contains Architecture composition defaults.
+type ArchitectureSpec struct {
+	Stacks   []string                       `json:"stacks,omitempty"`
+	Profiles map[string]ArchitectureProfile `json:"profiles,omitempty"`
+}
+
+// ArchitectureProfile contains a named Stack selection.
+type ArchitectureProfile struct {
+	Stacks []string `json:"stacks"`
+}
+
 // ServiceSpec contains runtime-independent service defaults.
 type ServiceSpec struct {
 	Image   string            `json:"image"`
@@ -69,16 +89,16 @@ type Volume struct {
 
 // LoadDefault returns the embedded local manifest catalog used by the MVP.
 func LoadDefault() (*Catalog, error) {
-	return LoadFromFSDirs(defaultManifestFS, "services", "stacks")
+	return LoadFromFSDirs(defaultManifestFS, "services", "stacks", "architectures")
 }
 
 // LoadFromFS loads Service manifests from a filesystem directory.
 func LoadFromFS(fsys fs.FS, dir string) (*Catalog, error) {
-	return LoadFromFSDirs(fsys, dir, "")
+	return LoadFromFSDirs(fsys, dir, "", "")
 }
 
-// LoadFromFSDirs loads Service and Stack manifests from filesystem directories.
-func LoadFromFSDirs(fsys fs.FS, servicesDir string, stacksDir string) (*Catalog, error) {
+// LoadFromFSDirs loads Service, Stack and Architecture manifests from filesystem directories.
+func LoadFromFSDirs(fsys fs.FS, servicesDir string, stacksDir string, architecturesDir string) (*Catalog, error) {
 	if servicesDir == "" {
 		return nil, errors.New("services directory is required")
 	}
@@ -114,10 +134,41 @@ func LoadFromFSDirs(fsys fs.FS, servicesDir string, stacksDir string) (*Catalog,
 			catalog.Stacks = append(catalog.Stacks, stack)
 		}
 	}
+	if architecturesDir != "" {
+		architecturePaths, err := fs.Glob(fsys, architecturesDir+"/*.json")
+		if err != nil {
+			return nil, err
+		}
+		sort.Strings(architecturePaths)
+		catalog.Architectures = make([]Architecture, 0, len(architecturePaths))
+		for _, path := range architecturePaths {
+			architecture, err := loadArchitectureManifest(fsys, path)
+			if err != nil {
+				return nil, err
+			}
+			catalog.Architectures = append(catalog.Architectures, architecture)
+		}
+	}
 	if err := catalog.Validate(); err != nil {
 		return nil, err
 	}
 	return catalog, nil
+}
+
+func loadArchitectureManifest(fsys fs.FS, path string) (Architecture, error) {
+	file, err := fsys.Open(path)
+	if err != nil {
+		return Architecture{}, err
+	}
+	defer file.Close()
+
+	var architecture Architecture
+	decoder := json.NewDecoder(file)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&architecture); err != nil {
+		return Architecture{}, fmt.Errorf("failed to decode architecture manifest %s: %w", path, err)
+	}
+	return architecture, nil
 }
 
 func loadStackManifest(fsys fs.FS, path string) (Stack, error) {
@@ -223,6 +274,53 @@ func (c *Catalog) Validate() error {
 		}
 		stackSeen[stack.Metadata.Name] = struct{}{}
 	}
+	stackNames := stackSeen
+	architectureSeen := make(map[string]struct{}, len(c.Architectures))
+	for _, architecture := range c.Architectures {
+		if architecture.APIVersion != APIVersion {
+			return errors.New("architecture has unsupported apiVersion")
+		}
+		if architecture.Kind != "Architecture" {
+			return errors.New("catalog item kind must be Architecture")
+		}
+		if architecture.Metadata.Name == "" {
+			return errors.New("architecture metadata.name is required")
+		}
+		if architecture.Metadata.Description == "" {
+			return errors.New("architecture metadata.description is required")
+		}
+		if len(architecture.Spec.Stacks) == 0 && len(architecture.Spec.Profiles) == 0 {
+			return errors.New("architecture spec.stacks or spec.profiles is required")
+		}
+		for _, stackName := range architecture.Spec.Stacks {
+			if stackName == "" {
+				return errors.New("architecture spec.stacks entries must not be empty")
+			}
+			if _, ok := stackNames[stackName]; !ok {
+				return fmt.Errorf("architecture references unknown stack: %s", stackName)
+			}
+		}
+		for profileName, profile := range architecture.Spec.Profiles {
+			if profileName == "" {
+				return errors.New("architecture profile name is required")
+			}
+			if len(profile.Stacks) == 0 {
+				return fmt.Errorf("architecture profile %s requires at least one stack", profileName)
+			}
+			for _, stackName := range profile.Stacks {
+				if stackName == "" {
+					return errors.New("architecture profile stack entries must not be empty")
+				}
+				if _, ok := stackNames[stackName]; !ok {
+					return fmt.Errorf("architecture references unknown stack: %s", stackName)
+				}
+			}
+		}
+		if _, exists := architectureSeen[architecture.Metadata.Name]; exists {
+			return errors.New("architecture names must be unique")
+		}
+		architectureSeen[architecture.Metadata.Name] = struct{}{}
+	}
 	return nil
 }
 
@@ -264,6 +362,25 @@ func (c *Catalog) FindStack(name string) (Stack, bool) {
 	return Stack{}, false
 }
 
+// ListArchitectures returns architectures sorted by name.
+func (c *Catalog) ListArchitectures() []Architecture {
+	architectures := append([]Architecture(nil), c.Architectures...)
+	sort.Slice(architectures, func(i, j int) bool {
+		return architectures[i].Metadata.Name < architectures[j].Metadata.Name
+	})
+	return architectures
+}
+
+// FindArchitecture returns an architecture by name.
+func (c *Catalog) FindArchitecture(name string) (Architecture, bool) {
+	for _, architecture := range c.Architectures {
+		if architecture.Metadata.Name == name {
+			return architecture, true
+		}
+	}
+	return Architecture{}, false
+}
+
 // ResolveStackServices returns Stack Services in manifest order.
 func (c *Catalog) ResolveStackServices(stack Stack) ([]Service, error) {
 	services := make([]Service, 0, len(stack.Spec.Services))
@@ -280,6 +397,58 @@ func (c *Catalog) ResolveStackServices(stack Stack) ([]Service, error) {
 			ports[port.Published] = service.Metadata.Name
 		}
 		services = append(services, service)
+	}
+	return services, nil
+}
+
+// ResolveArchitectureStacks returns Architecture Stacks in manifest order.
+func (c *Catalog) ResolveArchitectureStacks(architecture Architecture, profile string) ([]Stack, error) {
+	stackNames := architecture.Spec.Stacks
+	if profile != "" {
+		selectedProfile, ok := architecture.Spec.Profiles[profile]
+		if !ok {
+			return nil, fmt.Errorf("architecture profile not found: %s", profile)
+		}
+		stackNames = selectedProfile.Stacks
+	}
+	stacks := make([]Stack, 0, len(stackNames))
+	for _, stackName := range stackNames {
+		stack, ok := c.FindStack(stackName)
+		if !ok {
+			return nil, fmt.Errorf("architecture references unknown stack: %s", stackName)
+		}
+		stacks = append(stacks, stack)
+	}
+	return stacks, nil
+}
+
+// ResolveArchitectureServices returns Architecture Services in deterministic stack/service order.
+func (c *Catalog) ResolveArchitectureServices(architecture Architecture, profile string) ([]Service, error) {
+	stacks, err := c.ResolveArchitectureStacks(architecture, profile)
+	if err != nil {
+		return nil, err
+	}
+	services := make([]Service, 0)
+	seenServices := map[string]string{}
+	ports := map[int]string{}
+	for _, stack := range stacks {
+		stackServices, err := c.ResolveStackServices(stack)
+		if err != nil {
+			return nil, err
+		}
+		for _, service := range stackServices {
+			if owner, exists := seenServices[service.Metadata.Name]; exists {
+				return nil, fmt.Errorf("service %s is declared by both %s and %s", service.Metadata.Name, owner, stack.Metadata.Name)
+			}
+			for _, port := range service.Spec.Ports {
+				if owner, exists := ports[port.Published]; exists {
+					return nil, fmt.Errorf("port %d is used by both %s and %s", port.Published, owner, service.Metadata.Name)
+				}
+				ports[port.Published] = service.Metadata.Name
+			}
+			seenServices[service.Metadata.Name] = stack.Metadata.Name
+			services = append(services, service)
+		}
 	}
 	return services, nil
 }

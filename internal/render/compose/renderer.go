@@ -18,6 +18,11 @@ func RenderStack(services []catalog.Service) string {
 	return renderServices(services)
 }
 
+// RenderArchitecture renders a resolved Architecture as Docker Compose YAML.
+func RenderArchitecture(services []catalog.Service) string {
+	return renderServices(services)
+}
+
 func renderServices(services []catalog.Service) string {
 	var b strings.Builder
 	b.WriteString("services:\n")

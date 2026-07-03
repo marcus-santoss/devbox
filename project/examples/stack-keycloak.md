@@ -24,5 +24,3 @@ After `devbox stack up keycloak-local`, DevBox writes:
 ~/.devbox/workspaces/stacks/keycloak-local/docker-compose.yml
 ~/.devbox/workspaces/stacks/keycloak-local/metadata.json
 ```
-
-Live Docker validation for this Stack is pending an explicit validation run.

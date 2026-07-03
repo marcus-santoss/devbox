@@ -90,3 +90,29 @@ func TestRenderStack(t *testing.T) {
 		t.Fatalf("rendered stack compose mismatch:\nwant:\n%s\ngot:\n%s", want, got)
 	}
 }
+
+func TestRenderArchitecture(t *testing.T) {
+	catalog, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatalf("LoadDefault returned error: %v", err)
+	}
+	architecture, ok := catalog.FindArchitecture("lakehouse-minimal")
+	if !ok {
+		t.Fatal("expected lakehouse-minimal architecture to exist")
+	}
+	services, err := catalog.ResolveArchitectureServices(architecture, "")
+	if err != nil {
+		t.Fatalf("ResolveArchitectureServices returned error: %v", err)
+	}
+
+	got := RenderArchitecture(services)
+	if !strings.Contains(got, "  minio:\n") {
+		t.Fatalf("expected rendered architecture to contain minio, got %q", got)
+	}
+	if !strings.Contains(got, "  trino-trino-coordinator:\n") {
+		t.Fatalf("expected rendered architecture to contain trino, got %q", got)
+	}
+	if !strings.Contains(got, "  pyspark:\n") {
+		t.Fatalf("expected rendered architecture to contain pyspark, got %q", got)
+	}
+}

@@ -37,7 +37,7 @@ Coverage below 90% blocks milestone completion.
 Latest validated coverage:
 
 ```text
-90.6%
+90.2%
 ```
 
 ## Commands
@@ -49,6 +49,7 @@ devbox service
 devbox service help
 devbox service list
 devbox service info postgres
+devbox service render postgres
 devbox service up postgres
 devbox service up postgres --version 16
 devbox service status postgres
@@ -62,12 +63,19 @@ devbox stack info keycloak-local
 devbox stack render keycloak-local
 devbox stack up keycloak-local
 devbox stack down keycloak-local
+devbox architecture
+devbox architecture help
+devbox architecture list
+devbox architecture info lakehouse-minimal
+devbox architecture render lakehouse-minimal
+devbox architecture up lakehouse-minimal --target local
+devbox arch up lakehouse-minimal --target local
 devbox doctor
 ```
 
-`devbox` without arguments shows the top-level help. `devbox service` without a subcommand shows the Service help. `devbox stack` without a subcommand shows the Stack help.
+`devbox` without arguments shows the top-level help. `devbox service`, `devbox stack` and `devbox architecture` without a subcommand show their own help.
 
-The renderer is an internal system capability. `devbox service render` is intentionally not part of the public CLI.
+Rendering is a public product capability. The current local renderer outputs Docker Compose YAML for Services, Stacks and Architectures.
 
 ## Service Catalog
 
@@ -78,7 +86,8 @@ Current catalog contents:
 - 5 curated MVP Services: `postgres`, `mongodb`, `valkey`, `nginx` and `minio`.
 - 99 imported Services generated from `~/Containers/compose/*.yaml`.
 - 104 Service manifests total.
-- 4 Stack manifests: `django-dev`, `fastapi-dev`, `keycloak-local` and `observability-local`.
+- 5 Stack manifests: `django-dev`, `fastapi-dev`, `keycloak-local`, `lakehouse-minimal` and `observability-local`.
+- 1 Architecture manifest: `lakehouse-minimal`.
 
 Multi-Service Compose files are split into individual manifests. Imported Services from those files use `<compose-file>-<service-name>` names, for example `druid-coordinator` and `postgres-pgadmin`.
 
@@ -95,19 +104,35 @@ Each Stack declares an ordered list of Service names. DevBox resolves the Servic
 - `postgres`
 - `keycloak`
 
+## Architecture Catalog
+
+Architecture manifests are embedded from JSON files in `internal/catalog/architectures`.
+
+Each Architecture resolves ordered Stacks and then ordered Services. The MVP supports optional profiles and a local target.
+
+`lakehouse-minimal` currently resolves to:
+
+- Stack: `lakehouse-minimal`
+- Services: `minio`, `trino-trino-coordinator`, `pyspark`
+
 ## Local Runtime
 
-Before `service up` or `stack up`, DevBox checks:
+Before `service up`, `stack up` or `architecture up`, DevBox checks:
 
 - Docker executable availability.
 - Docker Compose v2 availability.
 - Docker daemon reachability.
 - Published port availability.
 
-Each Service or Stack workspace stores:
+Each Service, Stack or Architecture workspace stores:
 
 - `docker-compose.yml`
 - `metadata.json`
+
+Architecture workspaces also store:
+
+- `README.md`
+- `graph.mmd`
 
 `devbox doctor` runs the Docker and Docker Compose diagnostics without starting a Service.
 
@@ -165,7 +190,6 @@ Historical implementation:
 
 ## Next Steps
 
-- Start P3 Local Architectures with the active Architecture manifest schema.
-- Resolve `Architecture -> Stacks -> Services`.
-- Implement `devbox architecture list` and `devbox architecture info lakehouse-minimal`.
+- Start P4 polish and documentation alignment.
+- Add CLI E2E coverage for the main public workflows.
 - Keep coverage at or above 90%.

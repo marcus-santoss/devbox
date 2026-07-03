@@ -1,12 +1,21 @@
 # Example — Lakehouse Architecture
 
 ```bash
-devbox architecture up lakehouse --target local --profile minimal
+devbox architecture info lakehouse-minimal
+devbox architecture render lakehouse-minimal --profile minimal
+devbox architecture up lakehouse-minimal --target local --profile minimal
+devbox arch up lakehouse-minimal --target local
 ```
 
 Local services may include:
 
 - MinIO
-- Spark
+- PySpark
 - Trino
-- Airflow
+
+Runtime artifacts:
+
+- `docker-compose.yml`
+- `metadata.json`
+- `README.md`
+- `graph.mmd`

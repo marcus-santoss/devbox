@@ -65,15 +65,15 @@ Treat these as historical or partially stale until updated:
 - [x] Define the minimal Service manifest for `postgres`, `mongodb`, `valkey`, `nginx` and `minio`.
 - [ ] Define the Docker Compose renderer contract for a single Service.
 - [x] Define CLI output expectations for `service list`, `service info`, `service help`, `service up`, `service down` and `service logs`.
-- [x] Remove public documentation for `service render`; rendering remains an internal system capability.
+- [x] Document public render commands for `service`, `stack` and `architecture`.
 - [x] Document `service up --version` as the supported way to run a Service version different from the catalog default.
 - [x] Add catalog loading and rendering examples that match the Go implementation.
 
 ### P2 — After first local workflow works
 
 - [ ] Rework stack documentation around Services only.
-- [ ] Define the first Stack manifests: `django-dev`, `fastapi-dev`, `keycloak-local`, `observability-local`.
-- [ ] Define `lakehouse-minimal` as the first Architecture example.
+- [x] Define the first Stack manifests: `django-dev`, `fastapi-dev`, `keycloak-local`, `observability-local`.
+- [x] Define `lakehouse-minimal` as the first Architecture example.
 - [ ] Revisit docs for workspaces, lock files and local state.
 - [ ] Move cloud, providers, plugin system, website and community catalog details to future/backlog docs.
 

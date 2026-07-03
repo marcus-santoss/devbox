@@ -1,10 +1,10 @@
 # DevBox — Current State
 
-_Last updated: 2026-07-01_
+_Last updated: 2026-07-03_
 
 ## Project Status
 
-DevBox has completed the first Go MVP milestones for the local Service workflow, the curated Service catalog, reliable local runtime diagnostics and the initial Stack workflow.
+DevBox has completed the Go MVP for the local Service, Stack and Architecture workflows.
 
 The Go module has been promoted to the repository root using the standard Go layout:
 
@@ -89,22 +89,18 @@ A reference architecture composed of one or more Stacks.
 
 Examples:
 
-- lakehouse
-- event-driven
-- data-platform
-- reverse-etl
-- medallion
+- lakehouse-minimal
 
 Example:
 
 ```bash
-devbox architecture up lakehouse --target local --profile minimal
+devbox architecture up lakehouse-minimal --target local --profile minimal
 ```
 
 Short form:
 
 ```bash
-devbox arch up lakehouse --target local
+devbox arch up lakehouse-minimal --target local
 ```
 
 ## Vocabulary Policy
@@ -150,9 +146,9 @@ These are not first-phase goals:
 - Prefer established industry terms over DevBox-specific vocabulary.
 - Build the tool that is useful every day before building the ambitious platform.
 
-## Implemented MVP Through P3 Stacks
+## MVP Status
 
-The Go MVP implementation is complete through the initial Stack milestone:
+The Go MVP is complete for the local-first scope:
 
 ```bash
 devbox doctor
@@ -160,6 +156,7 @@ devbox service list
 devbox service info postgres
 devbox service help
 devbox service
+devbox service render postgres
 devbox service up postgres
 devbox service up postgres --version 16
 devbox service status postgres
@@ -173,38 +170,49 @@ devbox stack info keycloak-local
 devbox stack render keycloak-local
 devbox stack up keycloak-local
 devbox stack down keycloak-local
+devbox architecture
+devbox architecture help
+devbox architecture list
+devbox architecture info lakehouse-minimal
+devbox architecture render lakehouse-minimal
+devbox architecture up lakehouse-minimal --target local
+devbox arch up lakehouse-minimal --target local
 ```
 
-The Docker Compose renderer exists as an internal capability. The public `service render` command was removed during Pre-P1.
+Rendering is a public CLI capability for Service, Stack and Architecture.
 
 Latest validation:
 
 ```text
 go test ./...
-make coverage   # 90.6%
+make coverage   # 90.2%
 make build
 docker compose -f testdata/compose/postgres.yaml config
-manual CLI validation for imported Service manifests
-manual Docker validation for service up/logs/down
-manual CLI validation for root help, service help and hidden service render
+manual CLI validation for service/stack/architecture render flows
+manual Docker validation for stack up/down
+manual Docker validation for architecture up and workspace artifact generation
 ```
 
 The embedded catalog currently contains:
 
 - 104 Service JSON manifests: 5 curated MVP Services and 99 imported Services from `~/Containers/compose/*.yaml`.
-- 4 Stack JSON manifests: `django-dev`, `fastapi-dev`, `keycloak-local` and `observability-local`.
+- 5 Stack JSON manifests: `django-dev`, `fastapi-dev`, `keycloak-local`, `lakehouse-minimal` and `observability-local`.
+- 1 Architecture JSON manifest: `lakehouse-minimal`.
 
-Real Docker execution for `up`, `logs` and `down` was validated successfully.
+Real Docker execution for:
 
-Live Docker execution for `devbox stack up keycloak-local` is pending an explicit validation run.
+- `service up`, `service logs`, `service down`
+- `stack up`, `stack down`
+- `architecture up`
 
-## Next Implementation Step
+was validated successfully.
 
-Continue P3 with Local Architectures:
+Architecture workspace artifacts were validated successfully:
 
-```text
-Define the current Architecture manifest schema and implement the first Architecture list/info workflow.
-```
+- `docker-compose.yml`
+- `metadata.json`
+- `README.md`
+- `graph.mmd`
 
 ## Recommended First Services
 

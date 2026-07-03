@@ -6,7 +6,7 @@
     "description": "keycloak service imported from keycloak.yaml"
   },
   "spec": {
-    "image": "quay.io/keycloak/keycloak:24.0-alpine",
+    "image": "quay.io/keycloak/keycloak:24.0.5",
     "ports": [
       {
         "target": 8080,

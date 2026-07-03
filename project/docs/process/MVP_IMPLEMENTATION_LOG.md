@@ -354,7 +354,7 @@ Recommended next steps:
 
 ### 2026-07-01 — P3 Stack workflow
 
-Status: implemented; live Docker validation pending.
+Status: complete.
 
 Implemented:
 
@@ -386,7 +386,7 @@ make build
 ./bin/devbox stack render keycloak-local
 ```
 
-Note: live `./bin/devbox stack up keycloak-local` was not executed in this implementation step to avoid starting containers without an explicit validation run.
+Note: the original implementation step stopped before live Docker validation. That validation was completed later in the 2026-07-03 closure step.
 
 Recommended next steps:
 
@@ -394,3 +394,40 @@ Recommended next steps:
 2. Continue P3 with Local Architectures.
 3. Define the active Architecture manifest schema.
 4. Keep `coverage >= 90%` as a blocking gate.
+
+### 2026-07-03 — Public render capability and P3 Local Architectures
+
+Status: complete.
+
+Implemented:
+
+- Restored `devbox service render <name>` as a public CLI capability.
+- Kept `devbox stack render <name>` public.
+- Added Architecture manifests under `internal/catalog/architectures`.
+- Added `Architecture` validation, lookup and resolution in the embedded catalog.
+- Added optional Architecture profiles.
+- Added `lakehouse-minimal` as the first MVP Architecture.
+- Added `lakehouse-minimal` Stack to support the first Architecture flow.
+- Added `devbox architecture`, `devbox architecture help`, `devbox architecture list`, `devbox architecture info`, `devbox architecture render` and `devbox architecture up`.
+- Added `devbox arch` alias.
+- Added local Architecture workspace generation with `docker-compose.yml`, `metadata.json`, `README.md` and `graph.mmd`.
+- Fixed the `keycloak` catalog manifest to use a valid pinned image tag: `quay.io/keycloak/keycloak:24.0.5`.
+
+Validation:
+
+```text
+go test ./...
+make coverage   # 90.2%
+make build
+./bin/devbox service render postgres
+./bin/devbox architecture list
+./bin/devbox architecture info lakehouse-minimal
+./bin/devbox architecture render lakehouse-minimal --profile minimal
+```
+
+Live validation status:
+
+- `devbox stack up keycloak-local` completed successfully.
+- `devbox stack down keycloak-local` completed successfully.
+- `devbox architecture up lakehouse-minimal --target local --profile minimal` completed successfully.
+- Architecture workspace artifacts `README.md` and `graph.mmd` were generated and validated.

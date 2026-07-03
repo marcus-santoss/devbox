@@ -340,6 +340,133 @@ func TestExecutorDownStackReturnsMissingComposeError(t *testing.T) {
 	}
 }
 
+func TestExecutorUpArchitectureWritesArtifactsAndRunsDockerCompose(t *testing.T) {
+	architecture := testArchitecture()
+	stacks := []catalog.Stack{testLakehouseStack()}
+	services := []catalog.Service{testMinioService(), testTrinoService(), testPySparkService()}
+	compose := &fakeComposeRunner{}
+	checkedPorts := []int{}
+	executor := &Executor{
+		WorkspaceRoot: t.TempDir(),
+		Compose:       compose,
+		PortChecker: PortCheckerFunc(func(published int) error {
+			checkedPorts = append(checkedPorts, published)
+			return nil
+		}),
+	}
+
+	result, err := executor.UpArchitecture(context.Background(), architecture, "minimal", stacks, services)
+	if err != nil {
+		t.Fatalf("UpArchitecture returned error: %v", err)
+	}
+
+	workspace, composeFile, metadataFile, readmeFile, diagramFile := executor.architecturePaths(architecture)
+	if result.Workspace != workspace || result.ComposeFile != composeFile || result.MetadataFile != metadataFile {
+		t.Fatalf("unexpected result: %#v", result)
+	}
+	if !reflect.DeepEqual(compose.calls, []string{"check-available", "check-daemon", "up"}) {
+		t.Fatalf("compose calls mismatch: got %#v", compose.calls)
+	}
+	if !reflect.DeepEqual(checkedPorts, []int{9000, 9001, 8080, 8888}) {
+		t.Fatalf("checked ports mismatch: got %#v", checkedPorts)
+	}
+
+	for _, path := range []string{composeFile, metadataFile, readmeFile, diagramFile} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("expected artifact %s: %v", path, err)
+		}
+	}
+
+	readme, err := os.ReadFile(readmeFile)
+	if err != nil {
+		t.Fatalf("failed to read README: %v", err)
+	}
+	for _, text := range []string{"Architecture: lakehouse-minimal", "Profile: minimal", "- lakehouse-minimal"} {
+		if !strings.Contains(string(readme), text) {
+			t.Fatalf("expected README to contain %q, got %q", text, string(readme))
+		}
+	}
+
+	diagram, err := os.ReadFile(diagramFile)
+	if err != nil {
+		t.Fatalf("failed to read diagram: %v", err)
+	}
+	for _, text := range []string{"graph TD", "Architecture: lakehouse-minimal", "Stack: lakehouse-minimal", "Service: minio"} {
+		if !strings.Contains(string(diagram), text) {
+			t.Fatalf("expected diagram to contain %q, got %q", text, string(diagram))
+		}
+	}
+}
+
+func TestExecutorUpArchitectureReturnsPortError(t *testing.T) {
+	executor := &Executor{
+		WorkspaceRoot: t.TempDir(),
+		Compose:       &fakeComposeRunner{},
+		PortChecker: PortCheckerFunc(func(published int) error {
+			return errors.New("address already in use")
+		}),
+	}
+
+	_, err := executor.UpArchitecture(context.Background(), testArchitecture(), "", []catalog.Stack{testLakehouseStack()}, []catalog.Service{testMinioService()})
+	if err == nil {
+		t.Fatal("expected port error")
+	}
+	if !strings.Contains(err.Error(), "port 9000 is not available") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestExecutorUpArchitectureReturnsAvailabilityError(t *testing.T) {
+	wantErr := errors.New("docker missing")
+	executor := &Executor{
+		WorkspaceRoot: t.TempDir(),
+		Compose:       &fakeComposeRunner{errOn: "check-available", err: wantErr},
+	}
+
+	if _, err := executor.UpArchitecture(context.Background(), testArchitecture(), "", []catalog.Stack{testLakehouseStack()}, []catalog.Service{testMinioService()}); !errors.Is(err, wantErr) {
+		t.Fatalf("expected availability error %v, got %v", wantErr, err)
+	}
+}
+
+func TestExecutorUpArchitectureReturnsDaemonError(t *testing.T) {
+	wantErr := errors.New("daemon missing")
+	executor := &Executor{
+		WorkspaceRoot: t.TempDir(),
+		Compose:       &fakeComposeRunner{errOn: "check-daemon", err: wantErr},
+	}
+
+	if _, err := executor.UpArchitecture(context.Background(), testArchitecture(), "", []catalog.Stack{testLakehouseStack()}, []catalog.Service{testMinioService()}); !errors.Is(err, wantErr) {
+		t.Fatalf("expected daemon error %v, got %v", wantErr, err)
+	}
+}
+
+func TestExecutorUpArchitectureReturnsWorkspaceError(t *testing.T) {
+	rootFile := filepath.Join(t.TempDir(), "root-file")
+	if err := os.WriteFile(rootFile, []byte("not a directory"), 0o644); err != nil {
+		t.Fatalf("failed to create root file: %v", err)
+	}
+	executor := &Executor{
+		WorkspaceRoot: rootFile,
+		Compose:       &fakeComposeRunner{},
+	}
+
+	if _, err := executor.UpArchitecture(context.Background(), testArchitecture(), "", []catalog.Stack{testLakehouseStack()}, []catalog.Service{testMinioService()}); err == nil {
+		t.Fatal("expected workspace error")
+	}
+}
+
+func TestExecutorUpArchitectureReturnsComposeError(t *testing.T) {
+	wantErr := errors.New("compose failed")
+	executor := &Executor{
+		WorkspaceRoot: t.TempDir(),
+		Compose:       &fakeComposeRunner{errOn: "up", err: wantErr},
+	}
+
+	if _, err := executor.UpArchitecture(context.Background(), testArchitecture(), "", []catalog.Stack{testLakehouseStack()}, []catalog.Service{testMinioService()}); !errors.Is(err, wantErr) {
+		t.Fatalf("expected compose error %v, got %v", wantErr, err)
+	}
+}
+
 func TestExecutorLogsRunsDockerCompose(t *testing.T) {
 	service := testService()
 	compose := &fakeComposeRunner{}
@@ -812,7 +939,7 @@ func testKeycloakService() catalog.Service {
 			Description: "Keycloak identity server",
 		},
 		Spec: catalog.ServiceSpec{
-			Image:   "quay.io/keycloak/keycloak:24.0-alpine",
+			Image:   "quay.io/keycloak/keycloak:24.0.5",
 			Ports:   []catalog.Port{{Published: 8080, Target: 8080}},
 			Volumes: []catalog.Volume{{Name: "keycloak_data", Target: "/opt/keycloak/data"}},
 		},
@@ -829,6 +956,84 @@ func testStack() catalog.Stack {
 		},
 		Spec: catalog.StackSpec{
 			Services: []string{"postgres", "keycloak"},
+		},
+	}
+}
+
+func testMinioService() catalog.Service {
+	return catalog.Service{
+		APIVersion: catalog.APIVersion,
+		Kind:       "Service",
+		Metadata: catalog.Metadata{
+			Name:        "minio",
+			Description: "S3-compatible object storage",
+		},
+		Spec: catalog.ServiceSpec{
+			Image:   "minio/minio:latest",
+			Ports:   []catalog.Port{{Published: 9000, Target: 9000}, {Published: 9001, Target: 9001}},
+			Volumes: []catalog.Volume{{Name: "minio_data", Target: "/data"}},
+		},
+	}
+}
+
+func testTrinoService() catalog.Service {
+	return catalog.Service{
+		APIVersion: catalog.APIVersion,
+		Kind:       "Service",
+		Metadata: catalog.Metadata{
+			Name:        "trino-trino-coordinator",
+			Description: "Trino coordinator",
+		},
+		Spec: catalog.ServiceSpec{
+			Image:   "trinodb/trino:latest",
+			Ports:   []catalog.Port{{Published: 8080, Target: 8080}},
+			Volumes: []catalog.Volume{{Name: "trino_etc", Target: "/etc/trino"}},
+		},
+	}
+}
+
+func testPySparkService() catalog.Service {
+	return catalog.Service{
+		APIVersion: catalog.APIVersion,
+		Kind:       "Service",
+		Metadata: catalog.Metadata{
+			Name:        "pyspark",
+			Description: "PySpark notebook",
+		},
+		Spec: catalog.ServiceSpec{
+			Image: "jupyter/pyspark-notebook:java-17.0.4",
+			Ports: []catalog.Port{{Published: 8888, Target: 8888}},
+		},
+	}
+}
+
+func testLakehouseStack() catalog.Stack {
+	return catalog.Stack{
+		APIVersion: catalog.APIVersion,
+		Kind:       "Stack",
+		Metadata: catalog.Metadata{
+			Name:        "lakehouse-minimal",
+			Description: "Minimal lakehouse local stack",
+		},
+		Spec: catalog.StackSpec{
+			Services: []string{"minio", "trino-trino-coordinator", "pyspark"},
+		},
+	}
+}
+
+func testArchitecture() catalog.Architecture {
+	return catalog.Architecture{
+		APIVersion: catalog.APIVersion,
+		Kind:       "Architecture",
+		Metadata: catalog.Metadata{
+			Name:        "lakehouse-minimal",
+			Description: "Minimal local lakehouse architecture",
+		},
+		Spec: catalog.ArchitectureSpec{
+			Stacks: []string{"lakehouse-minimal"},
+			Profiles: map[string]catalog.ArchitectureProfile{
+				"minimal": {Stacks: []string{"lakehouse-minimal"}},
+			},
 		},
 	}
 }

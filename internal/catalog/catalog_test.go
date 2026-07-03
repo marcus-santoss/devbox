@@ -14,8 +14,11 @@ func TestLoadDefault(t *testing.T) {
 	if len(catalog.Services) != 104 {
 		t.Fatalf("expected 104 default services, got %d", len(catalog.Services))
 	}
-	if len(catalog.Stacks) != 4 {
-		t.Fatalf("expected 4 default stacks, got %d", len(catalog.Stacks))
+	if len(catalog.Stacks) != 5 {
+		t.Fatalf("expected 5 default stacks, got %d", len(catalog.Stacks))
+	}
+	if len(catalog.Architectures) != 1 {
+		t.Fatalf("expected 1 default architecture, got %d", len(catalog.Architectures))
 	}
 }
 
@@ -133,7 +136,7 @@ func TestListStacksSortedByName(t *testing.T) {
 	}
 
 	stacks := catalog.ListStacks()
-	names := []string{"django-dev", "fastapi-dev", "keycloak-local", "observability-local"}
+	names := []string{"django-dev", "fastapi-dev", "keycloak-local", "lakehouse-minimal", "observability-local"}
 	for i, want := range names {
 		if stacks[i].Metadata.Name != want {
 			t.Fatalf("stack %d mismatch: want %q, got %q", i, want, stacks[i].Metadata.Name)
@@ -164,6 +167,47 @@ func TestFindStackMissing(t *testing.T) {
 
 	if _, ok := catalog.FindStack("missing"); ok {
 		t.Fatal("expected missing stack not to exist")
+	}
+}
+
+func TestListArchitecturesSortedByName(t *testing.T) {
+	catalog, err := LoadDefault()
+	if err != nil {
+		t.Fatalf("LoadDefault returned error: %v", err)
+	}
+
+	architectures := catalog.ListArchitectures()
+	if len(architectures) != 1 {
+		t.Fatalf("expected 1 architecture, got %d", len(architectures))
+	}
+	if architectures[0].Metadata.Name != "lakehouse-minimal" {
+		t.Fatalf("architecture mismatch: got %q", architectures[0].Metadata.Name)
+	}
+}
+
+func TestFindArchitecture(t *testing.T) {
+	catalog, err := LoadDefault()
+	if err != nil {
+		t.Fatalf("LoadDefault returned error: %v", err)
+	}
+
+	architecture, ok := catalog.FindArchitecture("lakehouse-minimal")
+	if !ok {
+		t.Fatal("expected lakehouse-minimal architecture to exist")
+	}
+	if len(architecture.Spec.Stacks) != 1 {
+		t.Fatalf("expected 1 stack, got %d", len(architecture.Spec.Stacks))
+	}
+}
+
+func TestFindArchitectureMissing(t *testing.T) {
+	catalog, err := LoadDefault()
+	if err != nil {
+		t.Fatalf("LoadDefault returned error: %v", err)
+	}
+
+	if _, ok := catalog.FindArchitecture("missing"); ok {
+		t.Fatal("expected missing architecture not to exist")
 	}
 }
 
@@ -211,6 +255,138 @@ func TestResolveStackServicesDetectsPortConflict(t *testing.T) {
 
 	if _, err := catalog.ResolveStackServices(stack); err == nil {
 		t.Fatal("expected port conflict")
+	}
+}
+
+func TestResolveArchitectureStacks(t *testing.T) {
+	catalog, err := LoadDefault()
+	if err != nil {
+		t.Fatalf("LoadDefault returned error: %v", err)
+	}
+	architecture, ok := catalog.FindArchitecture("lakehouse-minimal")
+	if !ok {
+		t.Fatal("expected lakehouse-minimal architecture")
+	}
+
+	stacks, err := catalog.ResolveArchitectureStacks(architecture, "")
+	if err != nil {
+		t.Fatalf("ResolveArchitectureStacks returned error: %v", err)
+	}
+	if len(stacks) != 1 || stacks[0].Metadata.Name != "lakehouse-minimal" {
+		t.Fatalf("unexpected stacks: %#v", stacks)
+	}
+}
+
+func TestResolveArchitectureStacksByProfile(t *testing.T) {
+	catalog, err := LoadDefault()
+	if err != nil {
+		t.Fatalf("LoadDefault returned error: %v", err)
+	}
+	architecture, ok := catalog.FindArchitecture("lakehouse-minimal")
+	if !ok {
+		t.Fatal("expected lakehouse-minimal architecture")
+	}
+
+	stacks, err := catalog.ResolveArchitectureStacks(architecture, "minimal")
+	if err != nil {
+		t.Fatalf("ResolveArchitectureStacks returned error: %v", err)
+	}
+	if len(stacks) != 1 || stacks[0].Metadata.Name != "lakehouse-minimal" {
+		t.Fatalf("unexpected stacks: %#v", stacks)
+	}
+}
+
+func TestResolveArchitectureServices(t *testing.T) {
+	catalog, err := LoadDefault()
+	if err != nil {
+		t.Fatalf("LoadDefault returned error: %v", err)
+	}
+	architecture, ok := catalog.FindArchitecture("lakehouse-minimal")
+	if !ok {
+		t.Fatal("expected lakehouse-minimal architecture")
+	}
+
+	services, err := catalog.ResolveArchitectureServices(architecture, "")
+	if err != nil {
+		t.Fatalf("ResolveArchitectureServices returned error: %v", err)
+	}
+	names := []string{"minio", "trino-trino-coordinator", "pyspark"}
+	if len(services) != len(names) {
+		t.Fatalf("expected %d services, got %d", len(names), len(services))
+	}
+	for i, want := range names {
+		if services[i].Metadata.Name != want {
+			t.Fatalf("service %d mismatch: want %q, got %q", i, want, services[i].Metadata.Name)
+		}
+	}
+}
+
+func TestResolveArchitectureServicesDetectsDuplicateService(t *testing.T) {
+	catalog := &Catalog{
+		Services: []Service{validService(nil)},
+		Stacks: []Stack{
+			validStack(func(stack *Stack) { stack.Metadata.Name = "stack-a" }),
+			validStack(func(stack *Stack) { stack.Metadata.Name = "stack-b" }),
+		},
+		Architectures: []Architecture{
+			validArchitecture(func(architecture *Architecture) {
+				architecture.Spec.Stacks = []string{"stack-a", "stack-b"}
+			}),
+		},
+	}
+
+	if _, err := catalog.ResolveArchitectureServices(catalog.Architectures[0], ""); err == nil {
+		t.Fatal("expected duplicate service error")
+	}
+}
+
+func TestResolveArchitectureStacksRejectsUnknownProfile(t *testing.T) {
+	catalog, err := LoadDefault()
+	if err != nil {
+		t.Fatalf("LoadDefault returned error: %v", err)
+	}
+	architecture, ok := catalog.FindArchitecture("lakehouse-minimal")
+	if !ok {
+		t.Fatal("expected lakehouse-minimal architecture")
+	}
+
+	if _, err := catalog.ResolveArchitectureStacks(architecture, "missing"); err == nil {
+		t.Fatal("expected unknown profile error")
+	}
+}
+
+func TestResolveArchitectureServicesDetectsCrossStackPortConflict(t *testing.T) {
+	catalog := &Catalog{
+		Services: []Service{
+			validService(func(service *Service) {
+				service.Metadata.Name = "service-a"
+				service.Spec.Ports = []Port{{Target: 8080, Published: 8080}}
+			}),
+			validService(func(service *Service) {
+				service.Metadata.Name = "service-b"
+				service.Spec.Ports = []Port{{Target: 8080, Published: 8080}}
+			}),
+		},
+		Stacks: []Stack{
+			validStack(func(stack *Stack) {
+				stack.Metadata.Name = "stack-a"
+				stack.Spec.Services = []string{"service-a"}
+			}),
+			validStack(func(stack *Stack) {
+				stack.Metadata.Name = "stack-b"
+				stack.Spec.Services = []string{"service-b"}
+			}),
+		},
+		Architectures: []Architecture{
+			validArchitecture(func(architecture *Architecture) {
+				architecture.Spec.Stacks = []string{"stack-a", "stack-b"}
+				architecture.Spec.Profiles = nil
+			}),
+		},
+	}
+
+	if _, err := catalog.ResolveArchitectureServices(catalog.Architectures[0], ""); err == nil {
+		t.Fatal("expected port conflict error")
 	}
 }
 
@@ -346,6 +522,51 @@ func TestValidateRejectsDuplicateStacks(t *testing.T) {
 	}
 }
 
+func TestValidateRejectsInvalidArchitecture(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(*Architecture)
+	}{
+		{name: "apiVersion", change: func(architecture *Architecture) { architecture.APIVersion = "devbox/v2" }},
+		{name: "kind", change: func(architecture *Architecture) { architecture.Kind = "Service" }},
+		{name: "name", change: func(architecture *Architecture) { architecture.Metadata.Name = "" }},
+		{name: "description", change: func(architecture *Architecture) { architecture.Metadata.Description = "" }},
+		{name: "empty", change: func(architecture *Architecture) { architecture.Spec.Stacks = nil; architecture.Spec.Profiles = nil }},
+		{name: "unknown stack", change: func(architecture *Architecture) { architecture.Spec.Stacks = []string{"missing"} }},
+		{name: "empty stack", change: func(architecture *Architecture) { architecture.Spec.Stacks = []string{""} }},
+		{name: "empty profile", change: func(architecture *Architecture) {
+			architecture.Spec.Stacks = nil
+			architecture.Spec.Profiles = map[string]ArchitectureProfile{"minimal": {}}
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			architecture := validArchitecture(test.change)
+			catalog := &Catalog{
+				Services:      []Service{validService(nil)},
+				Stacks:        []Stack{validStack(nil)},
+				Architectures: []Architecture{architecture},
+			}
+			if err := catalog.Validate(); err == nil {
+				t.Fatal("expected validation error")
+			}
+		})
+	}
+}
+
+func TestValidateRejectsDuplicateArchitectures(t *testing.T) {
+	architecture := validArchitecture(nil)
+	catalog := &Catalog{
+		Services:      []Service{validService(nil)},
+		Stacks:        []Stack{validStack(nil)},
+		Architectures: []Architecture{architecture, architecture},
+	}
+
+	if err := catalog.Validate(); err == nil {
+		t.Fatal("expected validation error")
+	}
+}
+
 func validService(change func(*Service)) Service {
 	service := Service{
 		APIVersion: APIVersion,
@@ -376,6 +597,27 @@ func validStack(change func(*Stack)) Stack {
 		change(&stack)
 	}
 	return stack
+}
+
+func validArchitecture(change func(*Architecture)) Architecture {
+	architecture := Architecture{
+		APIVersion: APIVersion,
+		Kind:       "Architecture",
+		Metadata: Metadata{
+			Name:        "lakehouse-minimal",
+			Description: "Minimal local lakehouse architecture",
+		},
+		Spec: ArchitectureSpec{
+			Stacks: []string{"dev"},
+			Profiles: map[string]ArchitectureProfile{
+				"minimal": {Stacks: []string{"dev"}},
+			},
+		},
+	}
+	if change != nil {
+		change(&architecture)
+	}
+	return architecture
 }
 
 func serviceManifest(name string, image string) *fstest.MapFile {

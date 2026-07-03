@@ -66,7 +66,7 @@ Types:
 
 Goal: replace the Python v0 with a useful Go CLI for daily local work.
 
-Status: implemented; live Docker validation pending.
+Status: complete.
 
 Notes:
 
@@ -120,6 +120,7 @@ Status: complete.
 Notes:
 
 - `service render` was implemented during P0 to validate renderer behavior and is now removed from the public user CLI.
+- That specific public removal was a temporary product decision and was superseded later when render became a first-class public capability again.
 - Public Service CLI behavior should focus on daily user workflows: discover, inspect, start, stop and inspect logs.
 - Calling `devbox service` without a subcommand opens the Service help.
 - Version override support is available in `service up` before catalog manifests become the source of truth.
@@ -142,7 +143,7 @@ devbox service help
 devbox service up postgres --version 16
 ```
 
-work as public commands, while `devbox service render postgres` is not available to users.
+worked as public commands during Pre-P1, while `devbox service render postgres` remained temporarily hidden from users.
 
 ## P1 — Service Catalog
 
@@ -223,8 +224,8 @@ Notes:
 - The resolver preserves Service order from the Stack manifest.
 - Published-port conflicts are detected before rendering or running a Stack.
 - `stack up` and `stack down` use isolated workspaces under `stacks/<name>`.
-- Final validated coverage after P3 Stacks: 90.6%.
-- Live `devbox stack up keycloak-local` was not executed during implementation to avoid starting containers without an explicit validation step.
+- Final validated coverage after P3 Stacks: 90.2%.
+- Live Docker validation for `devbox stack up keycloak-local` and `devbox stack down keycloak-local` completed successfully.
 
 - [x] `[P3][Catalog][Task]` Define current `Stack` manifest schema.
 - [x] `[P3][Resolver][Feature]` Resolve `Stack -> Services`.
@@ -253,17 +254,28 @@ starts a functional local environment without manual Compose work.
 
 Goal: validate the third level of the public model while staying local-first.
 
-- [ ] `[P3][Catalog][Task]` Define current `Architecture` manifest schema.
-- [ ] `[P3][Resolver][Feature]` Resolve `Architecture -> Stacks -> Services`.
-- [ ] `[P3][Resolver][Feature]` Implement Architecture profiles.
-- [ ] `[P3][CLI][Feature]` Implement `devbox architecture list`.
-- [ ] `[P3][CLI][Feature]` Implement `devbox architecture info lakehouse-minimal`.
-- [ ] `[P3][CLI][Feature]` Implement `devbox architecture render lakehouse-minimal`.
-- [ ] `[P3][CLI][Feature]` Implement `devbox architecture up lakehouse-minimal`.
-- [ ] `[P3][CLI][Feature]` Support `devbox arch` alias.
-- [ ] `[P3][Catalog][Task]` Create `lakehouse-minimal` Architecture manifest.
-- [ ] `[P3][Docs][Feature]` Generate a local README for rendered Architecture workspaces.
-- [ ] `[P3][Docs][Feature]` Generate a simple Mermaid diagram from the resolved graph.
+Status: complete.
+
+Notes:
+
+- Architecture manifests are JSON files embedded from `internal/catalog/architectures`.
+- The MVP supports direct Stack selection and optional profiles inside each Architecture manifest.
+- `architecture render` is public and currently outputs Docker Compose YAML for the resolved local graph.
+- `architecture up` writes `docker-compose.yml`, `metadata.json`, `README.md` and `graph.mmd`.
+- Final validated coverage after P3 Local Architectures: 90.2%.
+- Live Docker validation for `devbox architecture up lakehouse-minimal --target local --profile minimal` completed successfully.
+
+- [x] `[P3][Catalog][Task]` Define current `Architecture` manifest schema.
+- [x] `[P3][Resolver][Feature]` Resolve `Architecture -> Stacks -> Services`.
+- [x] `[P3][Resolver][Feature]` Implement Architecture profiles.
+- [x] `[P3][CLI][Feature]` Implement `devbox architecture list`.
+- [x] `[P3][CLI][Feature]` Implement `devbox architecture info lakehouse-minimal`.
+- [x] `[P3][CLI][Feature]` Implement `devbox architecture render lakehouse-minimal`.
+- [x] `[P3][CLI][Feature]` Implement `devbox architecture up lakehouse-minimal`.
+- [x] `[P3][CLI][Feature]` Support `devbox arch` alias.
+- [x] `[P3][Catalog][Task]` Create `lakehouse-minimal` Architecture manifest.
+- [x] `[P3][Docs][Feature]` Generate a local README for rendered Architecture workspaces.
+- [x] `[P3][Docs][Feature]` Generate a simple Mermaid diagram from the resolved graph.
 
 Done when:
 

@@ -39,6 +39,7 @@ type serviceRunner interface {
 	Restart(ctx context.Context, service catalog.Service) (localruntime.Result, error)
 	UpStack(ctx context.Context, stack catalog.Stack, services []catalog.Service) (localruntime.Result, error)
 	DownStack(ctx context.Context, stack catalog.Stack) (localruntime.Result, error)
+	UpArchitecture(ctx context.Context, architecture catalog.Architecture, profile string, stacks []catalog.Stack, services []catalog.Service) (localruntime.Result, error)
 	Doctor(ctx context.Context) error
 }
 
@@ -94,6 +95,12 @@ func NewWithServiceRunner(runner serviceRunner) *App {
 		Summary: "Manage Stacks",
 		Handler: app.runStackCommand,
 	})
+	app.Register(Command{
+		Name:    "architecture",
+		Summary: "Manage Architectures",
+		Aliases: []string{"arch"},
+		Handler: app.runArchitectureCommand,
+	})
 
 	return app
 }
@@ -124,6 +131,55 @@ func (a *App) runStackCommand(ctx Context) error {
 func runStackHelp(ctx Context) error {
 	_, err := fmt.Fprint(ctx.Stdout, stackHelp())
 	return err
+}
+
+func (a *App) runArchitectureCommand(ctx Context) error {
+	if len(ctx.Args) == 0 {
+		return runArchitectureHelp(ctx)
+	}
+	switch ctx.Args[0] {
+	case "help", "-h", "--help":
+		return runArchitectureHelp(ctx)
+	case "list":
+		return runArchitectureList(ctx)
+	case "info":
+		return runArchitectureInfo(ctx)
+	case "render":
+		return runArchitectureRender(ctx)
+	case "up":
+		return a.runArchitectureUp(ctx)
+	default:
+		_, _ = fmt.Fprintf(ctx.Stderr, "unknown architecture subcommand: %s\n", ctx.Args[0])
+		return fmt.Errorf("unknown architecture subcommand: %s", ctx.Args[0])
+	}
+}
+
+func runArchitectureHelp(ctx Context) error {
+	_, err := fmt.Fprint(ctx.Stdout, architectureHelp())
+	return err
+}
+
+func architectureHelp() string {
+	return `DevBox Architecture commands
+
+Usage:
+  devbox architecture <subcommand>
+  devbox arch <subcommand>
+
+Available subcommands:
+  help                              Show Architecture command help
+  list                              List available Architectures
+  info <name>                       Show Architecture details, Stacks and profiles
+  render <name> [--profile p]       Render an Architecture as Docker Compose YAML
+  up <name> [--target local]        Start one Architecture locally
+
+Examples:
+  devbox architecture list
+  devbox architecture info lakehouse-minimal
+  devbox architecture render lakehouse-minimal
+  devbox architecture up lakehouse-minimal --target local
+  devbox arch up lakehouse-minimal --target local
+`
 }
 
 func stackHelp() string {
@@ -223,6 +279,8 @@ func (a *App) runServiceCommand(ctx Context) error {
 		return runServiceList(ctx)
 	case "info":
 		return runServiceInfo(ctx)
+	case "render":
+		return runServiceRender(ctx)
 	case "up":
 		return a.runServiceUp(ctx)
 	case "down":
@@ -254,6 +312,7 @@ Available subcommands:
   help                    Show Service command help
   list                    List available Services
   info <name>             Show catalog details for one Service
+  render <name>           Render one Service as Docker Compose YAML
   up <name> [--version v] Start one Service locally
   down <name>             Stop one local Service workspace
   logs <name>             Follow logs for one local Service workspace
@@ -263,6 +322,7 @@ Available subcommands:
 Examples:
   devbox service list
   devbox service info postgres
+  devbox service render postgres
   devbox service up postgres
   devbox service up postgres --version 16
   devbox service status postgres
@@ -296,6 +356,20 @@ func runStackList(ctx Context) error {
 	_, _ = fmt.Fprintln(ctx.Stdout, "NAME                 DESCRIPTION")
 	for _, stack := range catalog.ListStacks() {
 		_, _ = fmt.Fprintf(ctx.Stdout, "%-20s %s\n", stack.Metadata.Name, stack.Metadata.Description)
+	}
+	return nil
+}
+
+func runArchitectureList(ctx Context) error {
+	catalog, err := catalog.LoadDefault()
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "failed to load catalog: %v\n", err)
+		return err
+	}
+
+	_, _ = fmt.Fprintln(ctx.Stdout, "NAME               DESCRIPTION")
+	for _, architecture := range catalog.ListArchitectures() {
+		_, _ = fmt.Fprintf(ctx.Stdout, "%-18s %s\n", architecture.Metadata.Name, architecture.Metadata.Description)
 	}
 	return nil
 }
@@ -373,12 +447,68 @@ func runStackInfo(ctx Context) error {
 	return nil
 }
 
+func runServiceRender(ctx Context) error {
+	service, _, err := loadServiceArg(ctx, "render")
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprint(ctx.Stdout, compose.RenderService(service))
+	return err
+}
+
 func runStackRender(ctx Context) error {
 	_, services, err := loadStackArg(ctx, "render")
 	if err != nil {
 		return err
 	}
 	_, err = fmt.Fprint(ctx.Stdout, compose.RenderStack(services))
+	return err
+}
+
+func runArchitectureInfo(ctx Context) error {
+	opts, err := parseArchitectureArgs("info", ctx.Args)
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "%v\n", err)
+		return err
+	}
+	architecture, stacks, _, err := loadArchitectureArg(ctx, "info", opts)
+	if err != nil {
+		return err
+	}
+
+	_, _ = fmt.Fprintf(ctx.Stdout, "Name: %s\n", architecture.Metadata.Name)
+	_, _ = fmt.Fprintf(ctx.Stdout, "Description: %s\n", architecture.Metadata.Description)
+	_, _ = fmt.Fprintln(ctx.Stdout, "Stacks:")
+	for _, stack := range stacks {
+		_, _ = fmt.Fprintf(ctx.Stdout, "  %s\n", stack.Metadata.Name)
+	}
+	_, _ = fmt.Fprintln(ctx.Stdout, "Profiles:")
+	if len(architecture.Spec.Profiles) == 0 {
+		_, _ = fmt.Fprintln(ctx.Stdout, "  none")
+		return nil
+	}
+	profiles := make([]string, 0, len(architecture.Spec.Profiles))
+	for profile := range architecture.Spec.Profiles {
+		profiles = append(profiles, profile)
+	}
+	sort.Strings(profiles)
+	for _, profile := range profiles {
+		_, _ = fmt.Fprintf(ctx.Stdout, "  %s\n", profile)
+	}
+	return nil
+}
+
+func runArchitectureRender(ctx Context) error {
+	opts, err := parseArchitectureArgs("render", ctx.Args)
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "%v\n", err)
+		return err
+	}
+	_, _, services, err := loadArchitectureArg(ctx, "render", opts)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprint(ctx.Stdout, compose.RenderArchitecture(services))
 	return err
 }
 
@@ -473,6 +603,34 @@ func (a *App) runStackDown(ctx Context) error {
 		return err
 	}
 	_, _ = fmt.Fprintf(ctx.Stdout, "Stack %s stopped\n", stack.Metadata.Name)
+	_, _ = fmt.Fprintf(ctx.Stdout, "Workspace: %s\n", result.Workspace)
+	_, _ = fmt.Fprintf(ctx.Stdout, "Compose file: %s\n", result.ComposeFile)
+	return nil
+}
+
+func (a *App) runArchitectureUp(ctx Context) error {
+	opts, err := parseArchitectureArgs("up", ctx.Args)
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "%v\n", err)
+		return err
+	}
+	architecture, stacks, services, err := loadArchitectureArg(ctx, "up", opts)
+	if err != nil {
+		return err
+	}
+	if a.serviceRunner == nil {
+		return fmt.Errorf("service runtime is not configured")
+	}
+	result, err := a.serviceRunner.UpArchitecture(context.Background(), architecture, opts.profile, stacks, services)
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "failed to start architecture %s: %v\n", architecture.Metadata.Name, err)
+		return err
+	}
+	_, _ = fmt.Fprintf(ctx.Stdout, "Architecture %s started\n", architecture.Metadata.Name)
+	if opts.profile != "" {
+		_, _ = fmt.Fprintf(ctx.Stdout, "Profile: %s\n", opts.profile)
+	}
+	_, _ = fmt.Fprintf(ctx.Stdout, "Target: %s\n", opts.target)
 	_, _ = fmt.Fprintf(ctx.Stdout, "Workspace: %s\n", result.Workspace)
 	_, _ = fmt.Fprintf(ctx.Stdout, "Compose file: %s\n", result.ComposeFile)
 	return nil
@@ -604,6 +762,75 @@ func loadStackArg(ctx Context, subcommand string) (catalog.Stack, []catalog.Serv
 		return catalog.Stack{}, nil, err
 	}
 	return stack, services, nil
+}
+
+type architectureOptions struct {
+	name    string
+	profile string
+	target  string
+}
+
+func parseArchitectureArgs(subcommand string, args []string) (architectureOptions, error) {
+	if len(args) < 2 {
+		return architectureOptions{}, nil
+	}
+
+	opts := architectureOptions{
+		name:   strings.TrimSpace(args[1]),
+		target: "local",
+	}
+	for i := 2; i < len(args); i++ {
+		switch args[i] {
+		case "--profile":
+			if i+1 >= len(args) || strings.TrimSpace(args[i+1]) == "" || strings.HasPrefix(args[i+1], "-") {
+				return architectureOptions{}, fmt.Errorf("architecture %s --profile requires a profile", subcommand)
+			}
+			opts.profile = strings.TrimSpace(args[i+1])
+			i++
+		case "--target":
+			if i+1 >= len(args) || strings.TrimSpace(args[i+1]) == "" || strings.HasPrefix(args[i+1], "-") {
+				return architectureOptions{}, fmt.Errorf("architecture %s --target requires a target", subcommand)
+			}
+			opts.target = strings.TrimSpace(args[i+1])
+			i++
+		default:
+			return architectureOptions{}, fmt.Errorf("unknown architecture %s option: %s", subcommand, args[i])
+		}
+	}
+	if opts.target != "local" {
+		return architectureOptions{}, fmt.Errorf("unsupported architecture target: %s", opts.target)
+	}
+	return opts, nil
+}
+
+func loadArchitectureArg(ctx Context, subcommand string, opts architectureOptions) (catalog.Architecture, []catalog.Stack, []catalog.Service, error) {
+	if opts.name == "" {
+		_, _ = fmt.Fprintf(ctx.Stderr, "architecture %s requires an architecture name\n", subcommand)
+		return catalog.Architecture{}, nil, nil, fmt.Errorf("architecture %s requires an architecture name", subcommand)
+	}
+
+	cat, err := catalog.LoadDefault()
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "failed to load catalog: %v\n", err)
+		return catalog.Architecture{}, nil, nil, err
+	}
+
+	architecture, ok := cat.FindArchitecture(opts.name)
+	if !ok {
+		_, _ = fmt.Fprintf(ctx.Stderr, "architecture not found: %s\n", opts.name)
+		return catalog.Architecture{}, nil, nil, fmt.Errorf("architecture not found: %s", opts.name)
+	}
+	stacks, err := cat.ResolveArchitectureStacks(architecture, opts.profile)
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "failed to resolve architecture %s: %v\n", opts.name, err)
+		return catalog.Architecture{}, nil, nil, err
+	}
+	services, err := cat.ResolveArchitectureServices(architecture, opts.profile)
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "failed to resolve architecture %s: %v\n", opts.name, err)
+		return catalog.Architecture{}, nil, nil, err
+	}
+	return architecture, stacks, services, nil
 }
 
 type serviceUpOptions struct {
