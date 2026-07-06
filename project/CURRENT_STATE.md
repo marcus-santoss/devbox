@@ -176,6 +176,7 @@ devbox architecture list
 devbox architecture info lakehouse-minimal
 devbox architecture render lakehouse-minimal
 devbox architecture up lakehouse-minimal --target local
+devbox architecture down lakehouse-minimal
 devbox arch up lakehouse-minimal --target local
 ```
 
@@ -203,7 +204,7 @@ Real Docker execution for:
 
 - `service up`, `service logs`, `service down`
 - `stack up`, `stack down`
-- `architecture up`
+- `architecture up`, `architecture down`
 
 was validated successfully.
 

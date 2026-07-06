@@ -467,6 +467,59 @@ func TestExecutorUpArchitectureReturnsComposeError(t *testing.T) {
 	}
 }
 
+func TestExecutorDownArchitectureRunsDockerCompose(t *testing.T) {
+	architecture := testArchitecture()
+	compose := &fakeComposeRunner{}
+	executor := &Executor{
+		WorkspaceRoot: t.TempDir(),
+		Compose:       compose,
+	}
+	workspace, composeFile, metadataFile, _, _ := executor.architecturePaths(architecture)
+	writeComposeFixture(t, workspace, composeFile)
+
+	result, err := executor.DownArchitecture(context.Background(), architecture)
+	if err != nil {
+		t.Fatalf("DownArchitecture returned error: %v", err)
+	}
+
+	if result.Workspace != workspace || result.ComposeFile != composeFile || result.MetadataFile != metadataFile {
+		t.Fatalf("unexpected result: %#v", result)
+	}
+	if !reflect.DeepEqual(compose.calls, []string{"down"}) {
+		t.Fatalf("compose calls mismatch: got %#v", compose.calls)
+	}
+}
+
+func TestExecutorDownArchitectureReturnsComposeError(t *testing.T) {
+	architecture := testArchitecture()
+	wantErr := errors.New("down failed")
+	executor := &Executor{
+		WorkspaceRoot: t.TempDir(),
+		Compose:       &fakeComposeRunner{errOn: "down", err: wantErr},
+	}
+	workspace, composeFile, _, _, _ := executor.architecturePaths(architecture)
+	writeComposeFixture(t, workspace, composeFile)
+
+	if _, err := executor.DownArchitecture(context.Background(), architecture); !errors.Is(err, wantErr) {
+		t.Fatalf("expected down error %v, got %v", wantErr, err)
+	}
+}
+
+func TestExecutorDownArchitectureReturnsMissingComposeError(t *testing.T) {
+	executor := &Executor{
+		WorkspaceRoot: t.TempDir(),
+		Compose:       &fakeComposeRunner{},
+	}
+
+	_, err := executor.DownArchitecture(context.Background(), testArchitecture())
+	if err == nil {
+		t.Fatal("expected missing compose file error")
+	}
+	if !strings.Contains(err.Error(), "run up first") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
 func TestExecutorLogsRunsDockerCompose(t *testing.T) {
 	service := testService()
 	compose := &fakeComposeRunner{}

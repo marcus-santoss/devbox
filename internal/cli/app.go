@@ -40,6 +40,7 @@ type serviceRunner interface {
 	UpStack(ctx context.Context, stack catalog.Stack, services []catalog.Service) (localruntime.Result, error)
 	DownStack(ctx context.Context, stack catalog.Stack) (localruntime.Result, error)
 	UpArchitecture(ctx context.Context, architecture catalog.Architecture, profile string, stacks []catalog.Stack, services []catalog.Service) (localruntime.Result, error)
+	DownArchitecture(ctx context.Context, architecture catalog.Architecture) (localruntime.Result, error)
 	Doctor(ctx context.Context) error
 }
 
@@ -148,6 +149,8 @@ func (a *App) runArchitectureCommand(ctx Context) error {
 		return runArchitectureRender(ctx)
 	case "up":
 		return a.runArchitectureUp(ctx)
+	case "down":
+		return a.runArchitectureDown(ctx)
 	default:
 		_, _ = fmt.Fprintf(ctx.Stderr, "unknown architecture subcommand: %s\n", ctx.Args[0])
 		return fmt.Errorf("unknown architecture subcommand: %s", ctx.Args[0])
@@ -172,12 +175,14 @@ Available subcommands:
   info <name>                       Show Architecture details, Stacks and profiles
   render <name> [--profile p]       Render an Architecture as Docker Compose YAML
   up <name> [--target local]        Start one Architecture locally
+  down <name>                       Stop one local Architecture workspace
 
 Examples:
   devbox architecture list
   devbox architecture info lakehouse-minimal
   devbox architecture render lakehouse-minimal
   devbox architecture up lakehouse-minimal --target local
+  devbox architecture down lakehouse-minimal
   devbox arch up lakehouse-minimal --target local
 `
 }
@@ -631,6 +636,35 @@ func (a *App) runArchitectureUp(ctx Context) error {
 		_, _ = fmt.Fprintf(ctx.Stdout, "Profile: %s\n", opts.profile)
 	}
 	_, _ = fmt.Fprintf(ctx.Stdout, "Target: %s\n", opts.target)
+	_, _ = fmt.Fprintf(ctx.Stdout, "Workspace: %s\n", result.Workspace)
+	_, _ = fmt.Fprintf(ctx.Stdout, "Compose file: %s\n", result.ComposeFile)
+	return nil
+}
+
+func (a *App) runArchitectureDown(ctx Context) error {
+	opts, err := parseArchitectureArgs("down", ctx.Args)
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "%v\n", err)
+		return err
+	}
+
+	architecture, _, _, err := loadArchitectureArg(ctx, "down", opts)
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "%v\n", err)
+		return err
+	}
+	if a.serviceRunner == nil {
+		return fmt.Errorf("service runtime is not configured")
+	}
+
+	result, err := a.serviceRunner.DownArchitecture(context.Background(), architecture)
+	if err != nil {
+		wrapped := fmt.Errorf("failed to stop architecture %s: %w", architecture.Metadata.Name, err)
+		_, _ = fmt.Fprintf(ctx.Stderr, "%v\n", wrapped)
+		return wrapped
+	}
+
+	_, _ = fmt.Fprintf(ctx.Stdout, "Architecture %s stopped\n", architecture.Metadata.Name)
 	_, _ = fmt.Fprintf(ctx.Stdout, "Workspace: %s\n", result.Workspace)
 	_, _ = fmt.Fprintf(ctx.Stdout, "Compose file: %s\n", result.ComposeFile)
 	return nil

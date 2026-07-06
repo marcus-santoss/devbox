@@ -1141,6 +1141,31 @@ func TestRunArchitectureUpWithProfile(t *testing.T) {
 	}
 }
 
+func TestRunArchitectureDown(t *testing.T) {
+	runner := &fakeServiceRunner{
+		result: localruntime.Result{
+			Workspace:   "/tmp/devbox/architectures/lakehouse-minimal",
+			ComposeFile: "/tmp/devbox/architectures/lakehouse-minimal/docker-compose.yml",
+		},
+	}
+	app := NewWithServiceRunner(runner)
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	if err := app.Run([]string{"architecture", "down", "lakehouse-minimal"}, &stdout, &stderr); err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+	if runner.action != "architecture-down" {
+		t.Fatalf("runner action mismatch: got %q", runner.action)
+	}
+	output := stdout.String()
+	for _, text := range []string{"Architecture lakehouse-minimal stopped", "Workspace: /tmp/devbox/architectures/lakehouse-minimal", "Compose file: /tmp/devbox/architectures/lakehouse-minimal/docker-compose.yml"} {
+		if !strings.Contains(output, text) {
+			t.Fatalf("expected architecture down output to contain %q, got %q", text, output)
+		}
+	}
+}
+
 func TestRunArchAlias(t *testing.T) {
 	app := New()
 	var stdout bytes.Buffer
@@ -1162,11 +1187,41 @@ func TestRunArchitectureHelp(t *testing.T) {
 	if err := app.Run([]string{"architecture", "help"}, &stdout, &stderr); err != nil {
 		t.Fatalf("Run returned error: %v", err)
 	}
-	if !strings.Contains(stdout.String(), "render <name> [--profile p]") {
-		t.Fatalf("expected architecture help output, got %q", stdout.String())
+	for _, text := range []string{"render <name> [--profile p]", "down <name>"} {
+		if !strings.Contains(stdout.String(), text) {
+			t.Fatalf("expected architecture help output to contain %q, got %q", text, stdout.String())
+		}
 	}
 	if stderr.Len() != 0 {
 		t.Fatalf("expected empty stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunArchitectureDownMissingName(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"architecture", "down"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected error for missing architecture name")
+	}
+	if !strings.Contains(stderr.String(), "architecture down requires an architecture name") {
+		t.Fatalf("expected missing architecture name in stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunArchitectureDownRuntimeError(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{err: errors.New("compose failed")})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"architecture", "down", "lakehouse-minimal"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected runtime error")
+	}
+	if !strings.Contains(stderr.String(), "failed to stop architecture lakehouse-minimal: compose failed") {
+		t.Fatalf("expected runtime error in stderr, got %q", stderr.String())
 	}
 }
 
@@ -1424,6 +1479,14 @@ func (f *fakeServiceRunner) UpArchitecture(ctx context.Context, architecture cat
 	if len(services) > 0 {
 		f.service = services[0]
 	}
+	if f.err != nil {
+		return localruntime.Result{}, f.err
+	}
+	return f.result, nil
+}
+
+func (f *fakeServiceRunner) DownArchitecture(ctx context.Context, architecture catalog.Architecture) (localruntime.Result, error) {
+	f.action = "architecture-down"
 	if f.err != nil {
 		return localruntime.Result{}, f.err
 	}

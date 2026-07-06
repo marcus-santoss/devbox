@@ -236,6 +236,22 @@ func (e *Executor) DownStack(ctx context.Context, stack catalog.Stack) (Result, 
 	return Result{Workspace: workspace, ComposeFile: composeFile, MetadataFile: metadataFile}, nil
 }
 
+// DownArchitecture stops an Architecture workspace with Docker Compose.
+func (e *Executor) DownArchitecture(ctx context.Context, architecture catalog.Architecture) (Result, error) {
+	composeRunner, err := e.composeRunner()
+	if err != nil {
+		return Result{}, err
+	}
+	workspace, composeFile, metadataFile, _, _ := e.architecturePaths(architecture)
+	if err := requireComposeFile(composeFile); err != nil {
+		return Result{}, err
+	}
+	if err := composeRunner.Down(ctx, workspace, composeFile); err != nil {
+		return Result{}, err
+	}
+	return Result{Workspace: workspace, ComposeFile: composeFile, MetadataFile: metadataFile}, nil
+}
+
 // Logs follows logs for a Service workspace with Docker Compose.
 func (e *Executor) Logs(ctx context.Context, service catalog.Service) (Result, error) {
 	composeRunner, err := e.composeRunner()

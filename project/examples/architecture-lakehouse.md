@@ -4,6 +4,7 @@
 devbox architecture info lakehouse-minimal
 devbox architecture render lakehouse-minimal --profile minimal
 devbox architecture up lakehouse-minimal --target local --profile minimal
+devbox architecture down lakehouse-minimal
 devbox arch up lakehouse-minimal --target local
 ```
 
