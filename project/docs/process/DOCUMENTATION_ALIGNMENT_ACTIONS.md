@@ -72,8 +72,8 @@ Treat these as historical or partially stale until updated:
 ### P2 — After first local workflow works
 
 - [ ] Rework stack documentation around Services only.
-- [x] Define the first Stack manifests: `django-dev`, `fastapi-dev`, `keycloak-local`, `observability-local`.
-- [x] Define `lakehouse-minimal` as the first Architecture example.
+- [x] Define the first Stack manifests: `django-dev`, `fastapi-dev`, `keycloak`, `observability`.
+- [x] Define `lakehouse` as the first Architecture example.
 - [ ] Revisit docs for workspaces, lock files and local state.
 - [ ] Move cloud, providers, plugin system, website and community catalog details to future/backlog docs.
 

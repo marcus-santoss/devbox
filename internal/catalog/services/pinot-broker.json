@@ -1,0 +1,26 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "pinot-broker",
+    "description": "pinot-broker service imported from pinot.yaml"
+  },
+  "spec": {
+    "image": "apachepinot/pinot:1.2.0",
+    "ports": [
+      {
+        "target": 8099,
+        "published": 8099
+      }
+    ],
+    "env": {
+      "JAVA_OPTS": "-Dplugins.dir=/opt/pinot/plugins -Dlog4j2.file.appender.Console.type=Console -Dlog4j2.file.appender.Console.layout.type=PatternLayout -Dlog4j2.file.appender.Console.layout.pattern=%d{yyyy-MM-dd HH:mm:ss} %p %c{1}: %m%n -Dpinot.controller.uri=pinot-controller:9000"
+    },
+    "volumes": [
+      {
+        "name": "pinot_broker_data",
+        "target": "/var/pinot/broker/data"
+      }
+    ]
+  }
+}

@@ -73,7 +73,7 @@ Ambiente funcional composto por múltiplos Services.
 
 Exemplos:
 
-- keycloak-local
+- keycloak
 - gitlab-local
 - django-dev
 
@@ -190,7 +190,7 @@ devbox service up postgres
 
 Executar uma stack:
 
-devbox stack up keycloak-local
+devbox stack up keycloak
 
 Executar uma architecture local:
 

@@ -1,0 +1,24 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "kestra",
+    "description": "kestra service imported from kestra.yaml"
+  },
+  "spec": {
+    "image": "kestra/kestra:latest-full",
+    "ports": [
+      {
+        "target": 8080,
+        "published": 8080
+      },
+      {
+        "target": 8081,
+        "published": 8081
+      }
+    ],
+    "env": {
+      "KESTRA_CONFIGURATION": "datasources:\n  postgres:\n    url: jdbc:postgresql://postgres:5432/kestra\n    driverClassName: org.postgresql.Driver\n    username: kestra\n    password: k3str4\nkestra:\n  server:\n    basic-auth:\n      enabled: false\n      username: \"admin@kestra.io\"\n      password: kestra\n  repository:\n    type: postgres\n  storage:\n    type: local\n    local:\n      base-path: \"/app/storage\"\n  queue:\n    type: postgres\n  tasks:\n    tmp-dir:\n      path: /tmp/kestra-wd/tmp\n  url: http://localhost:8080/\n"
+    }
+  }
+}

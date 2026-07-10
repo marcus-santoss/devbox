@@ -68,7 +68,7 @@ func renderService(b *strings.Builder, service catalog.Service) {
 	if len(service.Spec.Volumes) > 0 {
 		b.WriteString("    volumes:\n")
 		for _, volume := range service.Spec.Volumes {
-			b.WriteString(fmt.Sprintf("      - %s:%s\n", volume.Name, volume.Target))
+			b.WriteString(fmt.Sprintf("      - %s:%s\n", volume.Source(), volume.Destination()))
 		}
 	}
 }
@@ -78,6 +78,9 @@ func uniqueVolumes(services []catalog.Service) []string {
 	var volumes []string
 	for _, service := range services {
 		for _, volume := range service.Spec.Volumes {
+			if !volume.IsNamed() {
+				continue
+			}
 			if _, ok := seen[volume.Name]; ok {
 				continue
 			}

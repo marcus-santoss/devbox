@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"encoding/json"
 	"testing"
 	"testing/fstest"
 )
@@ -11,11 +12,11 @@ func TestLoadDefault(t *testing.T) {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
 
-	if len(catalog.Services) != 104 {
-		t.Fatalf("expected 104 default services, got %d", len(catalog.Services))
+	if len(catalog.Services) != 84 {
+		t.Fatalf("expected 84 default services, got %d", len(catalog.Services))
 	}
-	if len(catalog.Stacks) != 5 {
-		t.Fatalf("expected 5 default stacks, got %d", len(catalog.Stacks))
+	if len(catalog.Stacks) != 12 {
+		t.Fatalf("expected 12 default stacks, got %d", len(catalog.Stacks))
 	}
 	if len(catalog.Architectures) != 1 {
 		t.Fatalf("expected 1 default architecture, got %d", len(catalog.Architectures))
@@ -59,6 +60,24 @@ func TestLoadFromFSRejectsInvalidManifest(t *testing.T) {
 	}
 }
 
+func TestLoadServiceManifestMissingFile(t *testing.T) {
+	if _, err := loadServiceManifest(fstest.MapFS{}, "services/missing.json"); err == nil {
+		t.Fatal("expected missing file error")
+	}
+}
+
+func TestLoadStackManifestMissingFile(t *testing.T) {
+	if _, err := loadStackManifest(fstest.MapFS{}, "stacks/missing.json"); err == nil {
+		t.Fatal("expected missing file error")
+	}
+}
+
+func TestLoadArchitectureManifestMissingFile(t *testing.T) {
+	if _, err := loadArchitectureManifest(fstest.MapFS{}, "architectures/missing.json"); err == nil {
+		t.Fatal("expected missing file error")
+	}
+}
+
 func TestLoadFromFSRejectsUnknownManifestField(t *testing.T) {
 	_, err := LoadFromFS(fstest.MapFS{
 		"services/postgres.json": {Data: []byte(`{
@@ -71,6 +90,112 @@ func TestLoadFromFSRejectsUnknownManifestField(t *testing.T) {
 	}, "services")
 	if err == nil {
 		t.Fatal("expected unknown field error")
+	}
+}
+
+func TestLoadFromFSDirsSupportsObjectStackServices(t *testing.T) {
+	catalog, err := LoadFromFSDirs(fstest.MapFS{
+		"services/postgres.json": serviceManifest("postgres", "postgres:17"),
+		"stacks/app.json": {
+			Data: []byte(`{
+				"apiVersion": "devbox/v1",
+				"kind": "Stack",
+				"metadata": {"name": "app", "description": "Application stack"},
+				"spec": {
+					"services": {
+						"postgres": {
+							"ports": [{"target": "5432", "published": "55432"}],
+							"env": [{"name": "POSTGRES_DB", "value": "app"}]
+						}
+					}
+				}
+			}`),
+		},
+	}, "services", "stacks", "")
+	if err != nil {
+		t.Fatalf("LoadFromFSDirs returned error: %v", err)
+	}
+	if len(catalog.Stacks) != 1 {
+		t.Fatalf("expected 1 stack, got %d", len(catalog.Stacks))
+	}
+	if got := catalog.Stacks[0].Spec.Services[0].Overrides.Ports[0].Published; got != 55432 {
+		t.Fatalf("published port mismatch: got %d", got)
+	}
+}
+
+func TestStackServicesUnmarshalRejectsInvalidType(t *testing.T) {
+	var services StackServices
+	if err := json.Unmarshal([]byte(`"postgres"`), &services); err == nil {
+		t.Fatal("expected invalid type error")
+	}
+}
+
+func TestStackServicesUnmarshalLegacyArray(t *testing.T) {
+	var services StackServices
+	if err := json.Unmarshal([]byte(`["postgres","redis"]`), &services); err != nil {
+		t.Fatalf("Unmarshal returned error: %v", err)
+	}
+	if len(services) != 2 || services[0].Name != "postgres" || services[1].Name != "redis" {
+		t.Fatalf("services mismatch: %#v", services)
+	}
+}
+
+func TestStackServicesUnmarshalObjectPreservesOrder(t *testing.T) {
+	var services StackServices
+	if err := json.Unmarshal([]byte(`{"postgres":{"image":"postgres:17"},"redis":{"image":"redis:7"}}`), &services); err != nil {
+		t.Fatalf("Unmarshal returned error: %v", err)
+	}
+	if len(services) != 2 || services[0].Name != "postgres" || services[1].Name != "redis" {
+		t.Fatalf("services mismatch: %#v", services)
+	}
+}
+
+func TestPortUnmarshalIntegerValues(t *testing.T) {
+	var port Port
+	if err := json.Unmarshal([]byte(`{"target":5432,"published":55432}`), &port); err != nil {
+		t.Fatalf("Unmarshal returned error: %v", err)
+	}
+	if port.Target != 5432 || port.Published != 55432 {
+		t.Fatalf("port mismatch: %#v", port)
+	}
+}
+
+func TestPortUnmarshalRejectsInvalidNumber(t *testing.T) {
+	var port Port
+	if err := json.Unmarshal([]byte(`{"target":"abc","published":5432}`), &port); err == nil {
+		t.Fatal("expected invalid port error")
+	}
+}
+
+func TestVolumeUnmarshalSupportsContainerPath(t *testing.T) {
+	var volume Volume
+	if err := json.Unmarshal([]byte(`{"localPath":"$PWD/data","containerPath":"/data"}`), &volume); err != nil {
+		t.Fatalf("Unmarshal returned error: %v", err)
+	}
+	if got := volume.Source(); got != "$PWD/data" {
+		t.Fatalf("source mismatch: got %q", got)
+	}
+	if got := volume.Destination(); got != "/data" {
+		t.Fatalf("destination mismatch: got %q", got)
+	}
+}
+
+func TestVolumeUnmarshalNamedVolume(t *testing.T) {
+	var volume Volume
+	if err := json.Unmarshal([]byte(`{"name":"postgres_data","target":"/var/lib/postgresql/data"}`), &volume); err != nil {
+		t.Fatalf("Unmarshal returned error: %v", err)
+	}
+	if !volume.IsNamed() {
+		t.Fatal("expected named volume")
+	}
+}
+
+func TestServiceOverridesIsZero(t *testing.T) {
+	if !(ServiceOverrides{}).IsZero() {
+		t.Fatal("expected zero overrides")
+	}
+	if (ServiceOverrides{Image: "postgres:17"}).IsZero() {
+		t.Fatal("expected non-zero overrides")
 	}
 }
 
@@ -136,7 +261,7 @@ func TestListStacksSortedByName(t *testing.T) {
 	}
 
 	stacks := catalog.ListStacks()
-	names := []string{"django-dev", "fastapi-dev", "keycloak-local", "lakehouse-minimal", "observability-local"}
+	names := []string{"airflow", "django-dev", "druid", "fastapi-dev", "flink", "keycloak", "lakehouse", "observability", "openmetadata", "pinot", "pulsar", "trino"}
 	for i, want := range names {
 		if stacks[i].Metadata.Name != want {
 			t.Fatalf("stack %d mismatch: want %q, got %q", i, want, stacks[i].Metadata.Name)
@@ -150,9 +275,9 @@ func TestFindStack(t *testing.T) {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
 
-	stack, ok := catalog.FindStack("keycloak-local")
+	stack, ok := catalog.FindStack("keycloak")
 	if !ok {
-		t.Fatal("expected keycloak-local stack to exist")
+		t.Fatal("expected keycloak stack to exist")
 	}
 	if len(stack.Spec.Services) != 2 {
 		t.Fatalf("expected 2 services, got %d", len(stack.Spec.Services))
@@ -180,8 +305,21 @@ func TestListArchitecturesSortedByName(t *testing.T) {
 	if len(architectures) != 1 {
 		t.Fatalf("expected 1 architecture, got %d", len(architectures))
 	}
-	if architectures[0].Metadata.Name != "lakehouse-minimal" {
+	if architectures[0].Metadata.Name != "lakehouse" {
 		t.Fatalf("architecture mismatch: got %q", architectures[0].Metadata.Name)
+	}
+}
+
+func TestListArchitecturesSortsMultipleItems(t *testing.T) {
+	catalog := &Catalog{
+		Architectures: []Architecture{
+			validArchitecture(func(architecture *Architecture) { architecture.Metadata.Name = "zeta" }),
+			validArchitecture(func(architecture *Architecture) { architecture.Metadata.Name = "alpha" }),
+		},
+	}
+	architectures := catalog.ListArchitectures()
+	if architectures[0].Metadata.Name != "alpha" || architectures[1].Metadata.Name != "zeta" {
+		t.Fatalf("unexpected sort order: %#v", architectures)
 	}
 }
 
@@ -191,9 +329,9 @@ func TestFindArchitecture(t *testing.T) {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
 
-	architecture, ok := catalog.FindArchitecture("lakehouse-minimal")
+	architecture, ok := catalog.FindArchitecture("lakehouse")
 	if !ok {
-		t.Fatal("expected lakehouse-minimal architecture to exist")
+		t.Fatal("expected lakehouse architecture to exist")
 	}
 	if len(architecture.Spec.Stacks) != 1 {
 		t.Fatalf("expected 1 stack, got %d", len(architecture.Spec.Stacks))
@@ -216,9 +354,9 @@ func TestResolveStackServices(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
-	stack, ok := catalog.FindStack("keycloak-local")
+	stack, ok := catalog.FindStack("keycloak")
 	if !ok {
-		t.Fatal("expected keycloak-local stack")
+		t.Fatal("expected keycloak stack")
 	}
 
 	services, err := catalog.ResolveStackServices(stack)
@@ -250,11 +388,141 @@ func TestResolveStackServicesDetectsPortConflict(t *testing.T) {
 		APIVersion: APIVersion,
 		Kind:       "Stack",
 		Metadata:   Metadata{Name: "conflict", Description: "conflict stack"},
-		Spec:       StackSpec{Services: []string{"postgres-a", "postgres-b"}},
+		Spec:       StackSpec{Services: StackServices{{Name: "postgres-a"}, {Name: "postgres-b"}}},
 	}
 
 	if _, err := catalog.ResolveStackServices(stack); err == nil {
 		t.Fatal("expected port conflict")
+	}
+}
+
+func TestResolveStackServicesAppliesOverridesToCatalogService(t *testing.T) {
+	catalog := &Catalog{
+		Services: []Service{
+			validService(func(service *Service) {
+				service.Spec.Ports = []Port{{Target: 5432, Published: 5432}}
+				service.Spec.Env = map[string]string{"POSTGRES_DB": "devbox"}
+			}),
+		},
+	}
+	stack := Stack{
+		APIVersion: APIVersion,
+		Kind:       "Stack",
+		Metadata:   Metadata{Name: "override", Description: "override stack"},
+		Spec: StackSpec{Services: StackServices{{
+			Name: "postgres",
+			Overrides: ServiceOverrides{
+				Image: "postgres:16",
+				Ports: []Port{{Target: 5432, Published: 55432}},
+				Env:   []EnvVar{{Name: "POSTGRES_DB", Value: "airflow"}},
+			},
+		}}},
+	}
+
+	services, err := catalog.ResolveStackServices(stack)
+	if err != nil {
+		t.Fatalf("ResolveStackServices returned error: %v", err)
+	}
+	if got := services[0].Spec.Image; got != "postgres:16" {
+		t.Fatalf("image mismatch: got %q", got)
+	}
+	if got := services[0].Spec.Ports[0].Published; got != 55432 {
+		t.Fatalf("published port mismatch: got %d", got)
+	}
+	if got := services[0].Spec.Env["POSTGRES_DB"]; got != "airflow" {
+		t.Fatalf("env mismatch: got %q", got)
+	}
+}
+
+func TestResolveStackServicesDoesNotMutateCatalogService(t *testing.T) {
+	catalog := &Catalog{
+		Services: []Service{
+			validService(func(service *Service) {
+				service.Spec.Env = map[string]string{"POSTGRES_DB": "devbox"}
+			}),
+		},
+	}
+	stack := Stack{
+		APIVersion: APIVersion,
+		Kind:       "Stack",
+		Metadata:   Metadata{Name: "override", Description: "override stack"},
+		Spec: StackSpec{Services: StackServices{{
+			Name:      "postgres",
+			Overrides: ServiceOverrides{Env: []EnvVar{{Name: "POSTGRES_DB", Value: "airflow"}}},
+		}}},
+	}
+
+	services, err := catalog.ResolveStackServices(stack)
+	if err != nil {
+		t.Fatalf("ResolveStackServices returned error: %v", err)
+	}
+	if got := services[0].Spec.Env["POSTGRES_DB"]; got != "airflow" {
+		t.Fatalf("resolved env mismatch: got %q", got)
+	}
+	if got := catalog.Services[0].Spec.Env["POSTGRES_DB"]; got != "devbox" {
+		t.Fatalf("catalog service was mutated: got %q", got)
+	}
+}
+
+func TestResolveStackServicesCreatesInlineServiceWhenImageProvided(t *testing.T) {
+	catalog := &Catalog{}
+	stack := Stack{
+		APIVersion: APIVersion,
+		Kind:       "Stack",
+		Metadata:   Metadata{Name: "inline", Description: "inline stack"},
+		Spec: StackSpec{Services: StackServices{{
+			Name: "airflow-postgres",
+			Overrides: ServiceOverrides{
+				Image: "postgres:16-alpine",
+				Ports: []Port{{Target: 5432, Published: 5433}},
+			},
+		}}},
+	}
+
+	services, err := catalog.ResolveStackServices(stack)
+	if err != nil {
+		t.Fatalf("ResolveStackServices returned error: %v", err)
+	}
+	if got := services[0].Metadata.Name; got != "airflow-postgres" {
+		t.Fatalf("name mismatch: got %q", got)
+	}
+	if got := services[0].Spec.Image; got != "postgres:16-alpine" {
+		t.Fatalf("image mismatch: got %q", got)
+	}
+}
+
+func TestResolveStackServicesRejectsUnknownServiceWithoutImage(t *testing.T) {
+	catalog := &Catalog{}
+	stack := Stack{
+		APIVersion: APIVersion,
+		Kind:       "Stack",
+		Metadata:   Metadata{Name: "inline", Description: "inline stack"},
+		Spec:       StackSpec{Services: StackServices{{Name: "missing"}}},
+	}
+
+	if _, err := catalog.ResolveStackServices(stack); err == nil {
+		t.Fatal("expected unknown service error")
+	}
+}
+
+func TestApplyServiceOverridesCreatesNamedAndBindVolumes(t *testing.T) {
+	catalog := &Catalog{
+		Services: []Service{validService(nil)},
+	}
+	service, err := catalog.ApplyServiceOverrides("postgres", ServiceOverrides{
+		Volumes: []Volume{
+			{Name: "postgres_data", Target: "/var/lib/postgresql/data"},
+			{LocalPath: "$PWD/data", ContainerPath: "/data"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("ApplyServiceOverrides returned error: %v", err)
+	}
+	if !service.Spec.Volumes[0].IsNamed() {
+		t.Fatal("expected first volume to be named")
+	}
+	if service.Spec.Volumes[1].IsNamed() {
+		t.Fatal("expected second volume to be bind-mounted")
 	}
 }
 
@@ -263,16 +531,16 @@ func TestResolveArchitectureStacks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
-	architecture, ok := catalog.FindArchitecture("lakehouse-minimal")
+	architecture, ok := catalog.FindArchitecture("lakehouse")
 	if !ok {
-		t.Fatal("expected lakehouse-minimal architecture")
+		t.Fatal("expected lakehouse architecture")
 	}
 
 	stacks, err := catalog.ResolveArchitectureStacks(architecture, "")
 	if err != nil {
 		t.Fatalf("ResolveArchitectureStacks returned error: %v", err)
 	}
-	if len(stacks) != 1 || stacks[0].Metadata.Name != "lakehouse-minimal" {
+	if len(stacks) != 1 || stacks[0].Metadata.Name != "lakehouse" {
 		t.Fatalf("unexpected stacks: %#v", stacks)
 	}
 }
@@ -282,16 +550,16 @@ func TestResolveArchitectureStacksByProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
-	architecture, ok := catalog.FindArchitecture("lakehouse-minimal")
+	architecture, ok := catalog.FindArchitecture("lakehouse")
 	if !ok {
-		t.Fatal("expected lakehouse-minimal architecture")
+		t.Fatal("expected lakehouse architecture")
 	}
 
 	stacks, err := catalog.ResolveArchitectureStacks(architecture, "minimal")
 	if err != nil {
 		t.Fatalf("ResolveArchitectureStacks returned error: %v", err)
 	}
-	if len(stacks) != 1 || stacks[0].Metadata.Name != "lakehouse-minimal" {
+	if len(stacks) != 1 || stacks[0].Metadata.Name != "lakehouse" {
 		t.Fatalf("unexpected stacks: %#v", stacks)
 	}
 }
@@ -301,16 +569,16 @@ func TestResolveArchitectureServices(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
-	architecture, ok := catalog.FindArchitecture("lakehouse-minimal")
+	architecture, ok := catalog.FindArchitecture("lakehouse")
 	if !ok {
-		t.Fatal("expected lakehouse-minimal architecture")
+		t.Fatal("expected lakehouse architecture")
 	}
 
 	services, err := catalog.ResolveArchitectureServices(architecture, "")
 	if err != nil {
 		t.Fatalf("ResolveArchitectureServices returned error: %v", err)
 	}
-	names := []string{"minio", "trino-trino-coordinator", "pyspark"}
+	names := []string{"minio", "trino-coordinator", "pyspark"}
 	if len(services) != len(names) {
 		t.Fatalf("expected %d services, got %d", len(names), len(services))
 	}
@@ -345,9 +613,9 @@ func TestResolveArchitectureStacksRejectsUnknownProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
-	architecture, ok := catalog.FindArchitecture("lakehouse-minimal")
+	architecture, ok := catalog.FindArchitecture("lakehouse")
 	if !ok {
-		t.Fatal("expected lakehouse-minimal architecture")
+		t.Fatal("expected lakehouse architecture")
 	}
 
 	if _, err := catalog.ResolveArchitectureStacks(architecture, "missing"); err == nil {
@@ -370,11 +638,11 @@ func TestResolveArchitectureServicesDetectsCrossStackPortConflict(t *testing.T) 
 		Stacks: []Stack{
 			validStack(func(stack *Stack) {
 				stack.Metadata.Name = "stack-a"
-				stack.Spec.Services = []string{"service-a"}
+				stack.Spec.Services = StackServices{{Name: "service-a"}}
 			}),
 			validStack(func(stack *Stack) {
 				stack.Metadata.Name = "stack-b"
-				stack.Spec.Services = []string{"service-b"}
+				stack.Spec.Services = StackServices{{Name: "service-b"}}
 			}),
 		},
 		Architectures: []Architecture{
@@ -397,6 +665,70 @@ func TestValidateRejectsUnsupportedAPIVersion(t *testing.T) {
 
 	if err := catalog.Validate(); err == nil {
 		t.Fatal("expected validation error")
+	}
+}
+
+func TestValidateAcceptsInlineStackServiceWithImage(t *testing.T) {
+	catalog := &Catalog{
+		Stacks: []Stack{
+			{
+				APIVersion: APIVersion,
+				Kind:       "Stack",
+				Metadata: Metadata{
+					Name:        "inline",
+					Description: "inline stack",
+				},
+				Spec: StackSpec{Services: StackServices{{
+					Name: "custom-postgres",
+					Overrides: ServiceOverrides{
+						Image: "postgres:16",
+						Ports: []Port{{Target: 5432, Published: 55432}},
+					},
+				}}},
+			},
+		},
+	}
+
+	if err := catalog.Validate(); err != nil {
+		t.Fatalf("expected inline stack validation to pass, got %v", err)
+	}
+}
+
+func TestValidateRejectsDuplicateStackServiceName(t *testing.T) {
+	catalog := &Catalog{
+		Services: []Service{validService(nil)},
+		Stacks: []Stack{{
+			APIVersion: APIVersion,
+			Kind:       "Stack",
+			Metadata:   Metadata{Name: "dup", Description: "duplicate stack"},
+			Spec: StackSpec{Services: StackServices{
+				{Name: "postgres"},
+				{Name: "postgres"},
+			}},
+		}},
+	}
+	if err := catalog.Validate(); err == nil {
+		t.Fatal("expected duplicate stack service error")
+	}
+}
+
+func TestValidateRejectsInlineStackServiceEnvWithoutName(t *testing.T) {
+	catalog := &Catalog{
+		Stacks: []Stack{{
+			APIVersion: APIVersion,
+			Kind:       "Stack",
+			Metadata:   Metadata{Name: "inline", Description: "inline stack"},
+			Spec: StackSpec{Services: StackServices{{
+				Name: "custom",
+				Overrides: ServiceOverrides{
+					Image: "postgres:16",
+					Env:   []EnvVar{{Name: "", Value: "broken"}},
+				},
+			}}},
+		}},
+	}
+	if err := catalog.Validate(); err == nil {
+		t.Fatal("expected env name validation error")
 	}
 }
 
@@ -499,8 +831,8 @@ func TestValidateRejectsInvalidStack(t *testing.T) {
 		{name: "name", change: func(stack *Stack) { stack.Metadata.Name = "" }},
 		{name: "description", change: func(stack *Stack) { stack.Metadata.Description = "" }},
 		{name: "services", change: func(stack *Stack) { stack.Spec.Services = nil }},
-		{name: "empty service", change: func(stack *Stack) { stack.Spec.Services = []string{""} }},
-		{name: "unknown service", change: func(stack *Stack) { stack.Spec.Services = []string{"missing"} }},
+		{name: "empty service", change: func(stack *Stack) { stack.Spec.Services = StackServices{{Name: ""}} }},
+		{name: "unknown service", change: func(stack *Stack) { stack.Spec.Services = StackServices{{Name: "missing"}} }},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -591,7 +923,7 @@ func validStack(change func(*Stack)) Stack {
 			Name:        "dev",
 			Description: "Development stack",
 		},
-		Spec: StackSpec{Services: []string{"postgres"}},
+		Spec: StackSpec{Services: StackServices{{Name: "postgres"}}},
 	}
 	if change != nil {
 		change(&stack)
@@ -604,7 +936,7 @@ func validArchitecture(change func(*Architecture)) Architecture {
 		APIVersion: APIVersion,
 		Kind:       "Architecture",
 		Metadata: Metadata{
-			Name:        "lakehouse-minimal",
+			Name:        "lakehouse",
 			Description: "Minimal local lakehouse architecture",
 		},
 		Spec: ArchitectureSpec{

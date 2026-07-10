@@ -1,0 +1,14 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Stack",
+  "metadata": {
+    "name": "observability",
+    "description": "Prometheus and Grafana local observability stack"
+  },
+  "spec": {
+    "services": [
+      "prometheus",
+      "grafana"
+    ]
+  }
+}

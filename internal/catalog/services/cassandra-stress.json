@@ -1,0 +1,11 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "cassandra-stress",
+    "description": "cassandra-stress service imported from cassandra.yaml"
+  },
+  "spec": {
+    "image": "cassandra:4.1"
+  }
+}

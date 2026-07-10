@@ -52,6 +52,8 @@ devbox service info postgres
 devbox service render postgres
 devbox service up postgres
 devbox service up postgres --version 16
+devbox service up postgres --image postgres:16 --target-port 5432 --published-port 55432
+devbox service up postgres --env POSTGRES_DB:demo --volume $PWD/data:/var/lib/postgresql/data
 devbox service status postgres
 devbox service restart postgres
 devbox service logs postgres
@@ -59,17 +61,18 @@ devbox service down postgres
 devbox stack
 devbox stack help
 devbox stack list
-devbox stack info keycloak-local
-devbox stack render keycloak-local
-devbox stack up keycloak-local
-devbox stack down keycloak-local
+devbox stack info keycloak
+devbox stack render keycloak
+devbox stack up keycloak
+devbox stack down keycloak
 devbox architecture
 devbox architecture help
 devbox architecture list
-devbox architecture info lakehouse-minimal
-devbox architecture render lakehouse-minimal
-devbox architecture up lakehouse-minimal --target local
-devbox arch up lakehouse-minimal --target local
+devbox architecture info lakehouse
+devbox architecture render lakehouse
+devbox architecture up lakehouse --target local
+devbox architecture down lakehouse
+devbox arch up lakehouse --target local
 devbox doctor
 ```
 
@@ -84,12 +87,12 @@ The catalog is embedded from JSON manifests in `internal/catalog/services`.
 Current catalog contents:
 
 - 5 curated MVP Services: `postgres`, `mongodb`, `valkey`, `nginx` and `minio`.
-- 99 imported Services generated from `~/Containers/compose/*.yaml`.
-- 104 Service manifests total.
-- 5 Stack manifests: `django-dev`, `fastapi-dev`, `keycloak-local`, `lakehouse-minimal` and `observability-local`.
-- 1 Architecture manifest: `lakehouse-minimal`.
+- 79 imported Services generated from `~/Containers/compose/*.yaml`.
+- 84 Service manifests total.
+- 12 Stack manifests: `airflow`, `django-dev`, `druid`, `fastapi-dev`, `flink`, `keycloak`, `lakehouse`, `observability`, `openmetadata`, `pinot`, `pulsar` and `trino`.
+- 1 Architecture manifest: `lakehouse`.
 
-Multi-Service Compose files are split into individual manifests. Imported Services from those files use `<compose-file>-<service-name>` names, for example `druid-coordinator` and `postgres-pgadmin`.
+Multi-Service Compose files are normalized into pure product or component Service names. Stack-specific customization now belongs in Stack manifests through inline overrides.
 
 Sensitive environment values in imported manifests are sanitized to `${VAR:-}` placeholders. The curated MVP Services keep explicit local-only development defaults.
 
@@ -97,9 +100,9 @@ Sensitive environment values in imported manifests are sanitized to `${VAR:-}` p
 
 Stack manifests are embedded from JSON files in `internal/catalog/stacks`.
 
-Each Stack declares an ordered list of Service names. DevBox resolves the Services from the catalog, preserves manifest order and rejects published-port conflicts before rendering or running the Stack.
+Each Stack declares an ordered list of service entries. A stack entry can reference a catalog Service directly or define inline overrides for `image`, `ports`, `volumes` and `env`. DevBox preserves manifest order and rejects published-port conflicts before rendering or running the Stack.
 
-`keycloak-local` currently resolves to:
+`keycloak` currently resolves to:
 
 - `postgres`
 - `keycloak`
@@ -110,10 +113,10 @@ Architecture manifests are embedded from JSON files in `internal/catalog/archite
 
 Each Architecture resolves ordered Stacks and then ordered Services. The MVP supports optional profiles and a local target.
 
-`lakehouse-minimal` currently resolves to:
+`lakehouse` currently resolves to:
 
-- Stack: `lakehouse-minimal`
-- Services: `minio`, `trino-trino-coordinator`, `pyspark`
+- Stack: `lakehouse`
+- Services: `minio`, `trino-coordinator`, `pyspark`
 
 ## Local Runtime
 

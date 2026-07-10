@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
 
 	"devbox/internal/catalog"
@@ -40,6 +41,7 @@ type serviceRunner interface {
 	UpStack(ctx context.Context, stack catalog.Stack, services []catalog.Service) (localruntime.Result, error)
 	DownStack(ctx context.Context, stack catalog.Stack) (localruntime.Result, error)
 	UpArchitecture(ctx context.Context, architecture catalog.Architecture, profile string, stacks []catalog.Stack, services []catalog.Service) (localruntime.Result, error)
+	DownArchitecture(ctx context.Context, architecture catalog.Architecture) (localruntime.Result, error)
 	Doctor(ctx context.Context) error
 }
 
@@ -148,6 +150,8 @@ func (a *App) runArchitectureCommand(ctx Context) error {
 		return runArchitectureRender(ctx)
 	case "up":
 		return a.runArchitectureUp(ctx)
+	case "down":
+		return a.runArchitectureDown(ctx)
 	default:
 		_, _ = fmt.Fprintf(ctx.Stderr, "unknown architecture subcommand: %s\n", ctx.Args[0])
 		return fmt.Errorf("unknown architecture subcommand: %s", ctx.Args[0])
@@ -172,13 +176,15 @@ Available subcommands:
   info <name>                       Show Architecture details, Stacks and profiles
   render <name> [--profile p]       Render an Architecture as Docker Compose YAML
   up <name> [--target local]        Start one Architecture locally
+  down <name>                       Stop one local Architecture workspace
 
 Examples:
   devbox architecture list
-  devbox architecture info lakehouse-minimal
-  devbox architecture render lakehouse-minimal
-  devbox architecture up lakehouse-minimal --target local
-  devbox arch up lakehouse-minimal --target local
+  devbox architecture info lakehouse
+  devbox architecture render lakehouse
+  devbox architecture up lakehouse --target local
+  devbox architecture down lakehouse
+  devbox arch up lakehouse --target local
 `
 }
 
@@ -198,10 +204,10 @@ Available subcommands:
 
 Examples:
   devbox stack list
-  devbox stack info keycloak-local
-  devbox stack render keycloak-local
-  devbox stack up keycloak-local
-  devbox stack down keycloak-local
+  devbox stack info keycloak
+  devbox stack render keycloak
+  devbox stack up keycloak
+  devbox stack down keycloak
 `
 }
 
@@ -313,7 +319,7 @@ Available subcommands:
   list                    List available Services
   info <name>             Show catalog details for one Service
   render <name>           Render one Service as Docker Compose YAML
-  up <name> [--version v] Start one Service locally
+  up <name> [options]     Start one Service locally
   down <name>             Stop one local Service workspace
   logs <name>             Follow logs for one local Service workspace
   status <name>           Show local runtime status for one Service
@@ -325,6 +331,8 @@ Examples:
   devbox service render postgres
   devbox service up postgres
   devbox service up postgres --version 16
+  devbox service up postgres --image postgres:16 --target-port 5432 --published-port 55432
+  devbox service up postgres --env POSTGRES_DB:demo --volume $PWD/data:/var/lib/postgresql/data
   devbox service status postgres
   devbox service restart postgres
   devbox service logs postgres
@@ -338,11 +346,11 @@ func runServiceList(ctx Context) error {
 		_, _ = fmt.Fprintf(ctx.Stderr, "failed to load catalog: %v\n", err)
 		return err
 	}
-
-	_, _ = fmt.Fprintln(ctx.Stdout, "NAME        DESCRIPTION")
+	rows := make([][2]string, 0, len(catalog.Services))
 	for _, service := range catalog.ListServices() {
-		_, _ = fmt.Fprintf(ctx.Stdout, "%-10s  %s\n", service.Metadata.Name, service.Metadata.Description)
+		rows = append(rows, [2]string{service.Metadata.Name, service.Metadata.Description})
 	}
+	renderNameDescriptionTable(ctx.Stdout, "Services", rows)
 	return nil
 }
 
@@ -353,10 +361,11 @@ func runStackList(ctx Context) error {
 		return err
 	}
 
-	_, _ = fmt.Fprintln(ctx.Stdout, "NAME                 DESCRIPTION")
+	rows := make([][2]string, 0, len(catalog.Stacks))
 	for _, stack := range catalog.ListStacks() {
-		_, _ = fmt.Fprintf(ctx.Stdout, "%-20s %s\n", stack.Metadata.Name, stack.Metadata.Description)
+		rows = append(rows, [2]string{stack.Metadata.Name, stack.Metadata.Description})
 	}
+	renderNameDescriptionTable(ctx.Stdout, "Stacks", rows)
 	return nil
 }
 
@@ -536,18 +545,30 @@ func (a *App) runServiceUp(ctx Context) error {
 		return fmt.Errorf("service up requires a service name")
 	}
 
-	catalog, err := catalog.LoadDefault()
+	catalogRef, err := catalog.LoadDefault()
 	if err != nil {
 		_, _ = fmt.Fprintf(ctx.Stderr, "failed to load catalog: %v\n", err)
 		return err
 	}
 
-	service, ok := catalog.FindService(opts.name)
+	service, ok := catalogRef.FindService(opts.name)
 	if !ok {
 		_, _ = fmt.Fprintf(ctx.Stderr, "service not found: %s\n", opts.name)
 		return fmt.Errorf("service not found: %s", opts.name)
 	}
 
+	overrides, err := opts.overrides()
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "%v\n", err)
+		return err
+	}
+	if !overrides.IsZero() {
+		service, err = catalogRef.ApplyServiceOverrides(service.Metadata.Name, overrides)
+		if err != nil {
+			_, _ = fmt.Fprintf(ctx.Stderr, "failed to override service %s: %v\n", opts.name, err)
+			return err
+		}
+	}
 	if opts.version != "" {
 		service.Spec.Image = imageWithVersion(service.Spec.Image, opts.version)
 	}
@@ -631,6 +652,35 @@ func (a *App) runArchitectureUp(ctx Context) error {
 		_, _ = fmt.Fprintf(ctx.Stdout, "Profile: %s\n", opts.profile)
 	}
 	_, _ = fmt.Fprintf(ctx.Stdout, "Target: %s\n", opts.target)
+	_, _ = fmt.Fprintf(ctx.Stdout, "Workspace: %s\n", result.Workspace)
+	_, _ = fmt.Fprintf(ctx.Stdout, "Compose file: %s\n", result.ComposeFile)
+	return nil
+}
+
+func (a *App) runArchitectureDown(ctx Context) error {
+	opts, err := parseArchitectureArgs("down", ctx.Args)
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "%v\n", err)
+		return err
+	}
+
+	architecture, _, _, err := loadArchitectureArg(ctx, "down", opts)
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "%v\n", err)
+		return err
+	}
+	if a.serviceRunner == nil {
+		return fmt.Errorf("service runtime is not configured")
+	}
+
+	result, err := a.serviceRunner.DownArchitecture(context.Background(), architecture)
+	if err != nil {
+		wrapped := fmt.Errorf("failed to stop architecture %s: %w", architecture.Metadata.Name, err)
+		_, _ = fmt.Fprintf(ctx.Stderr, "%v\n", wrapped)
+		return wrapped
+	}
+
+	_, _ = fmt.Fprintf(ctx.Stdout, "Architecture %s stopped\n", architecture.Metadata.Name)
 	_, _ = fmt.Fprintf(ctx.Stdout, "Workspace: %s\n", result.Workspace)
 	_, _ = fmt.Fprintf(ctx.Stdout, "Compose file: %s\n", result.ComposeFile)
 	return nil
@@ -834,8 +884,13 @@ func loadArchitectureArg(ctx Context, subcommand string, opts architectureOption
 }
 
 type serviceUpOptions struct {
-	name    string
-	version string
+	name           string
+	version        string
+	image          string
+	targetPorts    []int
+	publishedPorts []int
+	volumes        []catalog.Volume
+	env            []catalog.EnvVar
 }
 
 func parseServiceUpArgs(args []string) (serviceUpOptions, error) {
@@ -852,12 +907,109 @@ func parseServiceUpArgs(args []string) (serviceUpOptions, error) {
 			}
 			opts.version = strings.TrimSpace(args[i+1])
 			i++
+		case "--image":
+			if i+1 >= len(args) || strings.TrimSpace(args[i+1]) == "" || strings.HasPrefix(args[i+1], "-") {
+				return serviceUpOptions{}, fmt.Errorf("service up --image requires an image")
+			}
+			opts.image = strings.TrimSpace(args[i+1])
+			i++
+		case "--target-port":
+			value, err := parseCLIIntFlag("service up --target-port", args, i)
+			if err != nil {
+				return serviceUpOptions{}, err
+			}
+			opts.targetPorts = append(opts.targetPorts, value)
+			i++
+		case "--published-port":
+			value, err := parseCLIIntFlag("service up --published-port", args, i)
+			if err != nil {
+				return serviceUpOptions{}, err
+			}
+			opts.publishedPorts = append(opts.publishedPorts, value)
+			i++
+		case "--volume":
+			if i+1 >= len(args) || strings.TrimSpace(args[i+1]) == "" || strings.HasPrefix(args[i+1], "-") {
+				return serviceUpOptions{}, fmt.Errorf("service up --volume requires a source:target mapping")
+			}
+			volume, err := parseVolumeOverride(args[i+1])
+			if err != nil {
+				return serviceUpOptions{}, fmt.Errorf("service up --volume %v", err)
+			}
+			opts.volumes = append(opts.volumes, volume)
+			i++
+		case "--env":
+			if i+1 >= len(args) || strings.TrimSpace(args[i+1]) == "" || strings.HasPrefix(args[i+1], "-") {
+				return serviceUpOptions{}, fmt.Errorf("service up --env requires a name:value mapping")
+			}
+			env, err := parseEnvOverride(args[i+1])
+			if err != nil {
+				return serviceUpOptions{}, fmt.Errorf("service up --env %v", err)
+			}
+			opts.env = append(opts.env, env)
+			i++
 		default:
 			return serviceUpOptions{}, fmt.Errorf("unknown service up option: %s", args[i])
 		}
 	}
 
 	return opts, nil
+}
+
+func (o serviceUpOptions) overrides() (catalog.ServiceOverrides, error) {
+	overrides := catalog.ServiceOverrides{
+		Image:   o.image,
+		Volumes: append([]catalog.Volume(nil), o.volumes...),
+		Env:     append([]catalog.EnvVar(nil), o.env...),
+	}
+	if len(o.targetPorts) != len(o.publishedPorts) {
+		return catalog.ServiceOverrides{}, fmt.Errorf("service up requires matching --target-port and --published-port pairs")
+	}
+	for i := range o.targetPorts {
+		overrides.Ports = append(overrides.Ports, catalog.Port{
+			Target:    o.targetPorts[i],
+			Published: o.publishedPorts[i],
+		})
+	}
+	return overrides, nil
+}
+
+func parseCLIIntFlag(flag string, args []string, index int) (int, error) {
+	if index+1 >= len(args) || strings.TrimSpace(args[index+1]) == "" || strings.HasPrefix(args[index+1], "-") {
+		return 0, fmt.Errorf("%s requires a number", flag)
+	}
+	value, err := strconv.Atoi(strings.TrimSpace(args[index+1]))
+	if err != nil {
+		return 0, fmt.Errorf("%s requires a number", flag)
+	}
+	return value, nil
+}
+
+func parseVolumeOverride(value string) (catalog.Volume, error) {
+	parts := strings.SplitN(strings.TrimSpace(value), ":", 2)
+	if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
+		return catalog.Volume{}, fmt.Errorf("requires a source:target mapping")
+	}
+	source := strings.TrimSpace(parts[0])
+	target := strings.TrimSpace(parts[1])
+	if looksLikeBindMount(source) {
+		return catalog.Volume{LocalPath: source, ContainerPath: target}, nil
+	}
+	return catalog.Volume{Name: source, Target: target}, nil
+}
+
+func parseEnvOverride(value string) (catalog.EnvVar, error) {
+	parts := strings.SplitN(strings.TrimSpace(value), ":", 2)
+	if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" {
+		return catalog.EnvVar{}, fmt.Errorf("requires a name:value mapping")
+	}
+	return catalog.EnvVar{Name: strings.TrimSpace(parts[0]), Value: strings.TrimSpace(parts[1])}, nil
+}
+
+func looksLikeBindMount(source string) bool {
+	return strings.HasPrefix(source, "/") ||
+		strings.HasPrefix(source, ".") ||
+		strings.HasPrefix(source, "~") ||
+		strings.HasPrefix(source, "$")
 }
 
 func imageWithVersion(image string, version string) string {
@@ -867,4 +1019,19 @@ func imageWithVersion(image string, version string) string {
 		return image[:lastColon+1] + version
 	}
 	return image + ":" + version
+}
+
+func renderNameDescriptionTable(w io.Writer, title string, rows [][2]string) {
+	nameWidth := len("NAME")
+	for _, row := range rows {
+		if len(row[0]) > nameWidth {
+			nameWidth = len(row[0])
+		}
+	}
+	_, _ = fmt.Fprintf(w, "%s (%d)\n", title, len(rows))
+	_, _ = fmt.Fprintf(w, "%-*s  %s\n", nameWidth, "NAME", "DESCRIPTION")
+	_, _ = fmt.Fprintf(w, "%s  %s\n", strings.Repeat("-", nameWidth), strings.Repeat("-", len("DESCRIPTION")))
+	for _, row := range rows {
+		_, _ = fmt.Fprintf(w, "%-*s  %s\n", nameWidth, row[0], row[1])
+	}
 }

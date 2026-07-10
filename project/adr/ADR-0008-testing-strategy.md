@@ -25,6 +25,6 @@ Renderer outputs must be compared against expected artifacts.
 Example:
 
 ```text
-input: catalog/stacks/keycloak-local.yaml
-output: testdata/compose/keycloak-local/docker-compose.yml
+input: catalog/stacks/keycloak.yaml
+output: testdata/compose/keycloak/docker-compose.yml
 ```

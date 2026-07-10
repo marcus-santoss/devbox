@@ -40,7 +40,7 @@ func TestExecutorUpWritesComposeMetadataAndRunsDockerCompose(t *testing.T) {
 	if result.MetadataFile != wantMetadataFile {
 		t.Fatalf("metadata file mismatch: want %q, got %q", wantMetadataFile, result.MetadataFile)
 	}
-	if !reflect.DeepEqual(compose.calls, []string{"check-available", "check-daemon", "up"}) {
+	if !reflect.DeepEqual(compose.calls, []string{"check-available", "up"}) {
 		t.Fatalf("compose calls mismatch: got %#v", compose.calls)
 	}
 
@@ -178,7 +178,7 @@ func TestExecutorUpStackWritesComposeMetadataAndRunsDockerCompose(t *testing.T) 
 		t.Fatalf("UpStack returned error: %v", err)
 	}
 
-	wantWorkspace := filepath.Join(executor.WorkspaceRoot, "stacks", "keycloak-local")
+	wantWorkspace := filepath.Join(executor.WorkspaceRoot, "stacks", "keycloak")
 	wantComposeFile := filepath.Join(wantWorkspace, "docker-compose.yml")
 	wantMetadataFile := filepath.Join(wantWorkspace, "metadata.json")
 	if result.Workspace != wantWorkspace {
@@ -211,7 +211,7 @@ func TestExecutorUpStackWritesComposeMetadataAndRunsDockerCompose(t *testing.T) 
 	if err != nil {
 		t.Fatalf("failed to read metadata file: %v", err)
 	}
-	for _, text := range []string{`"stackName": "keycloak-local"`, `"postgres"`, `"keycloak"`, `"target": "local"`} {
+	for _, text := range []string{`"stackName": "keycloak"`, `"postgres"`, `"keycloak"`, `"target": "local"`} {
 		if !strings.Contains(string(metadata), text) {
 			t.Fatalf("expected metadata to contain %q, got %q", text, string(metadata))
 		}
@@ -381,7 +381,7 @@ func TestExecutorUpArchitectureWritesArtifactsAndRunsDockerCompose(t *testing.T)
 	if err != nil {
 		t.Fatalf("failed to read README: %v", err)
 	}
-	for _, text := range []string{"Architecture: lakehouse-minimal", "Profile: minimal", "- lakehouse-minimal"} {
+	for _, text := range []string{"Architecture: lakehouse", "Profile: minimal", "- lakehouse"} {
 		if !strings.Contains(string(readme), text) {
 			t.Fatalf("expected README to contain %q, got %q", text, string(readme))
 		}
@@ -391,7 +391,7 @@ func TestExecutorUpArchitectureWritesArtifactsAndRunsDockerCompose(t *testing.T)
 	if err != nil {
 		t.Fatalf("failed to read diagram: %v", err)
 	}
-	for _, text := range []string{"graph TD", "Architecture: lakehouse-minimal", "Stack: lakehouse-minimal", "Service: minio"} {
+	for _, text := range []string{"graph TD", "Architecture: lakehouse", "Stack: lakehouse", "Service: minio"} {
 		if !strings.Contains(string(diagram), text) {
 			t.Fatalf("expected diagram to contain %q, got %q", text, string(diagram))
 		}
@@ -464,6 +464,59 @@ func TestExecutorUpArchitectureReturnsComposeError(t *testing.T) {
 
 	if _, err := executor.UpArchitecture(context.Background(), testArchitecture(), "", []catalog.Stack{testLakehouseStack()}, []catalog.Service{testMinioService()}); !errors.Is(err, wantErr) {
 		t.Fatalf("expected compose error %v, got %v", wantErr, err)
+	}
+}
+
+func TestExecutorDownArchitectureRunsDockerCompose(t *testing.T) {
+	architecture := testArchitecture()
+	compose := &fakeComposeRunner{}
+	executor := &Executor{
+		WorkspaceRoot: t.TempDir(),
+		Compose:       compose,
+	}
+	workspace, composeFile, metadataFile, _, _ := executor.architecturePaths(architecture)
+	writeComposeFixture(t, workspace, composeFile)
+
+	result, err := executor.DownArchitecture(context.Background(), architecture)
+	if err != nil {
+		t.Fatalf("DownArchitecture returned error: %v", err)
+	}
+
+	if result.Workspace != workspace || result.ComposeFile != composeFile || result.MetadataFile != metadataFile {
+		t.Fatalf("unexpected result: %#v", result)
+	}
+	if !reflect.DeepEqual(compose.calls, []string{"down"}) {
+		t.Fatalf("compose calls mismatch: got %#v", compose.calls)
+	}
+}
+
+func TestExecutorDownArchitectureReturnsComposeError(t *testing.T) {
+	architecture := testArchitecture()
+	wantErr := errors.New("down failed")
+	executor := &Executor{
+		WorkspaceRoot: t.TempDir(),
+		Compose:       &fakeComposeRunner{errOn: "down", err: wantErr},
+	}
+	workspace, composeFile, _, _, _ := executor.architecturePaths(architecture)
+	writeComposeFixture(t, workspace, composeFile)
+
+	if _, err := executor.DownArchitecture(context.Background(), architecture); !errors.Is(err, wantErr) {
+		t.Fatalf("expected down error %v, got %v", wantErr, err)
+	}
+}
+
+func TestExecutorDownArchitectureReturnsMissingComposeError(t *testing.T) {
+	executor := &Executor{
+		WorkspaceRoot: t.TempDir(),
+		Compose:       &fakeComposeRunner{},
+	}
+
+	_, err := executor.DownArchitecture(context.Background(), testArchitecture())
+	if err == nil {
+		t.Fatal("expected missing compose file error")
+	}
+	if !strings.Contains(err.Error(), "run up first") {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
@@ -571,7 +624,7 @@ func TestExecutorRestartRunsDownThenUp(t *testing.T) {
 		t.Fatalf("Restart returned error: %v", err)
 	}
 
-	want := []string{"down", "check-available", "check-daemon", "up"}
+	want := []string{"down", "check-available", "up"}
 	if !reflect.DeepEqual(compose.calls, want) {
 		t.Fatalf("compose calls mismatch: want %#v, got %#v", want, compose.calls)
 	}
@@ -601,18 +654,6 @@ func TestExecutorUpReturnsAvailabilityError(t *testing.T) {
 
 	if _, err := executor.Up(context.Background(), testService()); !errors.Is(err, wantErr) {
 		t.Fatalf("expected availability error %v, got %v", wantErr, err)
-	}
-}
-
-func TestExecutorUpReturnsDaemonError(t *testing.T) {
-	wantErr := errors.New("daemon missing")
-	executor := &Executor{
-		WorkspaceRoot: t.TempDir(),
-		Compose:       &fakeComposeRunner{errOn: "check-daemon", err: wantErr},
-	}
-
-	if _, err := executor.Up(context.Background(), testService()); !errors.Is(err, wantErr) {
-		t.Fatalf("expected daemon error %v, got %v", wantErr, err)
 	}
 }
 
@@ -951,11 +992,11 @@ func testStack() catalog.Stack {
 		APIVersion: catalog.APIVersion,
 		Kind:       "Stack",
 		Metadata: catalog.Metadata{
-			Name:        "keycloak-local",
+			Name:        "keycloak",
 			Description: "Local identity Stack",
 		},
 		Spec: catalog.StackSpec{
-			Services: []string{"postgres", "keycloak"},
+			Services: catalog.StackServices{{Name: "postgres"}, {Name: "keycloak"}},
 		},
 	}
 }
@@ -981,7 +1022,7 @@ func testTrinoService() catalog.Service {
 		APIVersion: catalog.APIVersion,
 		Kind:       "Service",
 		Metadata: catalog.Metadata{
-			Name:        "trino-trino-coordinator",
+			Name:        "trino-coordinator",
 			Description: "Trino coordinator",
 		},
 		Spec: catalog.ServiceSpec{
@@ -1012,11 +1053,11 @@ func testLakehouseStack() catalog.Stack {
 		APIVersion: catalog.APIVersion,
 		Kind:       "Stack",
 		Metadata: catalog.Metadata{
-			Name:        "lakehouse-minimal",
+			Name:        "lakehouse",
 			Description: "Minimal lakehouse local stack",
 		},
 		Spec: catalog.StackSpec{
-			Services: []string{"minio", "trino-trino-coordinator", "pyspark"},
+			Services: catalog.StackServices{{Name: "minio"}, {Name: "trino-coordinator"}, {Name: "pyspark"}},
 		},
 	}
 }
@@ -1026,13 +1067,13 @@ func testArchitecture() catalog.Architecture {
 		APIVersion: catalog.APIVersion,
 		Kind:       "Architecture",
 		Metadata: catalog.Metadata{
-			Name:        "lakehouse-minimal",
+			Name:        "lakehouse",
 			Description: "Minimal local lakehouse architecture",
 		},
 		Spec: catalog.ArchitectureSpec{
-			Stacks: []string{"lakehouse-minimal"},
+			Stacks: []string{"lakehouse"},
 			Profiles: map[string]catalog.ArchitectureProfile{
-				"minimal": {Stacks: []string{"lakehouse-minimal"}},
+				"minimal": {Stacks: []string{"lakehouse"}},
 			},
 		},
 	}

@@ -1,0 +1,14 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Stack",
+  "metadata": {
+    "name": "pulsar",
+    "description": "Apache Pulsar local stack"
+  },
+  "spec": {
+    "services": [
+      "pulsar",
+      "pulsar-manager"
+    ]
+  }
+}

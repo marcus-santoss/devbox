@@ -1,0 +1,33 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "elasticsearch",
+    "description": "elasticsearch service imported from elasticsearch.yaml"
+  },
+  "spec": {
+    "image": "docker.elastic.co/elasticsearch/elasticsearch:8.15.0",
+    "ports": [
+      {
+        "target": 9200,
+        "published": 9200
+      },
+      {
+        "target": 9300,
+        "published": 9300
+      }
+    ],
+    "env": {
+      "ELASTIC_PASSWORD": "${ELASTIC_PASSWORD:-}",
+      "ES_JAVA_OPTS": "-Xms1g -Xmx1g",
+      "discovery.type": "single-node",
+      "xpack.security.enabled": "false"
+    },
+    "volumes": [
+      {
+        "name": "elasticsearch_data",
+        "target": "/usr/share/elasticsearch/data"
+      }
+    ]
+  }
+}

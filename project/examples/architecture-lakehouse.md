@@ -1,10 +1,11 @@
 # Example — Lakehouse Architecture
 
 ```bash
-devbox architecture info lakehouse-minimal
-devbox architecture render lakehouse-minimal --profile minimal
-devbox architecture up lakehouse-minimal --target local --profile minimal
-devbox arch up lakehouse-minimal --target local
+devbox architecture info lakehouse
+devbox architecture render lakehouse --profile minimal
+devbox architecture up lakehouse --target local --profile minimal
+devbox architecture down lakehouse
+devbox arch up lakehouse --target local
 ```
 
 Local services may include:

@@ -20,17 +20,17 @@ The resolver keeps Stack order and then Service order. Profiles are optional; wh
   "apiVersion": "devbox/v1",
   "kind": "Architecture",
   "metadata": {
-    "name": "lakehouse-minimal",
+    "name": "lakehouse",
     "description": "Minimal local lakehouse architecture"
   },
   "spec": {
     "stacks": [
-      "lakehouse-minimal"
+      "lakehouse"
     ],
     "profiles": {
       "minimal": {
         "stacks": [
-          "lakehouse-minimal"
+          "lakehouse"
         ]
       }
     }

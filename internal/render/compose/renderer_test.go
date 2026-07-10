@@ -45,6 +45,26 @@ func TestRenderServiceWithoutOptionalSections(t *testing.T) {
 	}
 }
 
+func TestRenderServiceWithBindMountDoesNotDeclareNamedVolume(t *testing.T) {
+	service := catalog.Service{
+		Metadata: catalog.Metadata{Name: "postgres"},
+		Spec: catalog.ServiceSpec{
+			Image: "postgres:17",
+			Volumes: []catalog.Volume{
+				{LocalPath: "$PWD/data", ContainerPath: "/var/lib/postgresql/data"},
+			},
+		},
+	}
+
+	got := RenderService(service)
+	if !strings.Contains(got, "- $PWD/data:/var/lib/postgresql/data") {
+		t.Fatalf("expected bind mount in compose, got %q", got)
+	}
+	if strings.Contains(got, "\nvolumes:\n") {
+		t.Fatalf("did not expect named volumes section, got %q", got)
+	}
+}
+
 func TestRenderDefaultCatalogServices(t *testing.T) {
 	catalog, err := catalog.LoadDefault()
 	if err != nil {
@@ -71,16 +91,16 @@ func TestRenderStack(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
-	stack, ok := catalog.FindStack("keycloak-local")
+	stack, ok := catalog.FindStack("keycloak")
 	if !ok {
-		t.Fatal("expected keycloak-local stack to exist")
+		t.Fatal("expected keycloak stack to exist")
 	}
 	services, err := catalog.ResolveStackServices(stack)
 	if err != nil {
 		t.Fatalf("ResolveStackServices returned error: %v", err)
 	}
 	got := RenderStack(services)
-	wantBytes, err := os.ReadFile("../../../testdata/compose/keycloak-local.yaml")
+	wantBytes, err := os.ReadFile("../../../testdata/compose/keycloak.yaml")
 	if err != nil {
 		t.Fatalf("failed to read golden file: %v", err)
 	}
@@ -96,9 +116,9 @@ func TestRenderArchitecture(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
-	architecture, ok := catalog.FindArchitecture("lakehouse-minimal")
+	architecture, ok := catalog.FindArchitecture("lakehouse")
 	if !ok {
-		t.Fatal("expected lakehouse-minimal architecture to exist")
+		t.Fatal("expected lakehouse architecture to exist")
 	}
 	services, err := catalog.ResolveArchitectureServices(architecture, "")
 	if err != nil {
@@ -109,7 +129,7 @@ func TestRenderArchitecture(t *testing.T) {
 	if !strings.Contains(got, "  minio:\n") {
 		t.Fatalf("expected rendered architecture to contain minio, got %q", got)
 	}
-	if !strings.Contains(got, "  trino-trino-coordinator:\n") {
+	if !strings.Contains(got, "  trino-coordinator:\n") {
 		t.Fatalf("expected rendered architecture to contain trino, got %q", got)
 	}
 	if !strings.Contains(got, "  pyspark:\n") {

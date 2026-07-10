@@ -1,0 +1,14 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Stack",
+  "metadata": {
+    "name": "keycloak",
+    "description": "Keycloak local identity stack"
+  },
+  "spec": {
+    "services": [
+      "postgres",
+      "keycloak"
+    ]
+  }
+}

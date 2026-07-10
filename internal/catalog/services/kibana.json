@@ -1,0 +1,20 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "kibana",
+    "description": "kibana service imported from elasticsearch.yaml"
+  },
+  "spec": {
+    "image": "docker.elastic.co/kibana/kibana:8.15.0",
+    "ports": [
+      {
+        "target": 5601,
+        "published": 5601
+      }
+    ],
+    "env": {
+      "ELASTICSEARCH_HOSTS": "http://elasticsearch:9200"
+    }
+  }
+}

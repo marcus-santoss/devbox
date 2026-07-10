@@ -225,19 +225,19 @@ Notes:
 - Published-port conflicts are detected before rendering or running a Stack.
 - `stack up` and `stack down` use isolated workspaces under `stacks/<name>`.
 - Final validated coverage after P3 Stacks: 90.2%.
-- Live Docker validation for `devbox stack up keycloak-local` and `devbox stack down keycloak-local` completed successfully.
+- Live Docker validation for `devbox stack up keycloak` and `devbox stack down keycloak` completed successfully.
 
 - [x] `[P3][Catalog][Task]` Define current `Stack` manifest schema.
 - [x] `[P3][Resolver][Feature]` Resolve `Stack -> Services`.
 - [x] `[P3][CLI][Feature]` Implement `devbox stack list`.
-- [x] `[P3][CLI][Feature]` Implement `devbox stack info keycloak-local`.
-- [x] `[P3][CLI][Feature]` Implement `devbox stack render keycloak-local`.
-- [x] `[P3][CLI][Feature]` Implement `devbox stack up keycloak-local`.
-- [x] `[P3][CLI][Feature]` Implement `devbox stack down keycloak-local`.
+- [x] `[P3][CLI][Feature]` Implement `devbox stack info keycloak`.
+- [x] `[P3][CLI][Feature]` Implement `devbox stack render keycloak`.
+- [x] `[P3][CLI][Feature]` Implement `devbox stack up keycloak`.
+- [x] `[P3][CLI][Feature]` Implement `devbox stack down keycloak`.
 - [x] `[P3][Catalog][Task]` Create `django-dev` Stack manifest.
 - [x] `[P3][Catalog][Task]` Create `fastapi-dev` Stack manifest.
-- [x] `[P3][Catalog][Task]` Create `keycloak-local` Stack manifest.
-- [x] `[P3][Catalog][Task]` Create `observability-local` Stack manifest.
+- [x] `[P3][Catalog][Task]` Create `keycloak` Stack manifest.
+- [x] `[P3][Catalog][Task]` Create `observability` Stack manifest.
 - [x] `[P3][Resolver][Test]` Test port conflict detection.
 - [x] `[P3][Resolver][Test]` Test deterministic Service ordering.
 - [x] `[P3][Renderer][Test]` Add golden tests for Stack rendering.
@@ -245,7 +245,7 @@ Notes:
 Done when:
 
 ```bash
-devbox stack up keycloak-local
+devbox stack up keycloak
 ```
 
 starts a functional local environment without manual Compose work.
@@ -263,24 +263,24 @@ Notes:
 - `architecture render` is public and currently outputs Docker Compose YAML for the resolved local graph.
 - `architecture up` writes `docker-compose.yml`, `metadata.json`, `README.md` and `graph.mmd`.
 - Final validated coverage after P3 Local Architectures: 90.2%.
-- Live Docker validation for `devbox architecture up lakehouse-minimal --target local --profile minimal` completed successfully.
+- Live Docker validation for `devbox architecture up lakehouse --target local --profile minimal` completed successfully.
 
 - [x] `[P3][Catalog][Task]` Define current `Architecture` manifest schema.
 - [x] `[P3][Resolver][Feature]` Resolve `Architecture -> Stacks -> Services`.
 - [x] `[P3][Resolver][Feature]` Implement Architecture profiles.
 - [x] `[P3][CLI][Feature]` Implement `devbox architecture list`.
-- [x] `[P3][CLI][Feature]` Implement `devbox architecture info lakehouse-minimal`.
-- [x] `[P3][CLI][Feature]` Implement `devbox architecture render lakehouse-minimal`.
-- [x] `[P3][CLI][Feature]` Implement `devbox architecture up lakehouse-minimal`.
+- [x] `[P3][CLI][Feature]` Implement `devbox architecture info lakehouse`.
+- [x] `[P3][CLI][Feature]` Implement `devbox architecture render lakehouse`.
+- [x] `[P3][CLI][Feature]` Implement `devbox architecture up lakehouse`.
 - [x] `[P3][CLI][Feature]` Support `devbox arch` alias.
-- [x] `[P3][Catalog][Task]` Create `lakehouse-minimal` Architecture manifest.
+- [x] `[P3][Catalog][Task]` Create `lakehouse` Architecture manifest.
 - [x] `[P3][Docs][Feature]` Generate a local README for rendered Architecture workspaces.
 - [x] `[P3][Docs][Feature]` Generate a simple Mermaid diagram from the resolved graph.
 
 Done when:
 
 ```bash
-devbox arch up lakehouse-minimal --target local
+devbox arch up lakehouse --target local
 ```
 
 generates and runs a minimal local architecture.

@@ -53,15 +53,15 @@ This aligns with the common Docker and infrastructure usage of "stack".
 
 Examples:
 
-- keycloak-local
+- keycloak
 - gitlab-local
 - django-dev
-- observability-local
+- observability
 
 Example:
 
 ```bash
-devbox stack up keycloak-local
+devbox stack up keycloak
 ```
 
 ## Architecture

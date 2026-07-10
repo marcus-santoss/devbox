@@ -1,0 +1,15 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Stack",
+  "metadata": {
+    "name": "lakehouse",
+    "description": "Minimal lakehouse local stack"
+  },
+  "spec": {
+    "services": [
+      "minio",
+      "trino-coordinator",
+      "pyspark"
+    ]
+  }
+}

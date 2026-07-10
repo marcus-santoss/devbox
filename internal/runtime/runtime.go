@@ -102,9 +102,6 @@ func (e *Executor) Up(ctx context.Context, service catalog.Service) (Result, err
 	if err := composeRunner.CheckAvailable(ctx); err != nil {
 		return Result{}, err
 	}
-	if err := composeRunner.CheckDaemon(ctx); err != nil {
-		return Result{}, err
-	}
 	if err := e.checkPorts(service); err != nil {
 		return Result{}, err
 	}
@@ -227,6 +224,22 @@ func (e *Executor) DownStack(ctx context.Context, stack catalog.Stack) (Result, 
 		return Result{}, err
 	}
 	workspace, composeFile, metadataFile := e.stackPaths(stack)
+	if err := requireComposeFile(composeFile); err != nil {
+		return Result{}, err
+	}
+	if err := composeRunner.Down(ctx, workspace, composeFile); err != nil {
+		return Result{}, err
+	}
+	return Result{Workspace: workspace, ComposeFile: composeFile, MetadataFile: metadataFile}, nil
+}
+
+// DownArchitecture stops an Architecture workspace with Docker Compose.
+func (e *Executor) DownArchitecture(ctx context.Context, architecture catalog.Architecture) (Result, error) {
+	composeRunner, err := e.composeRunner()
+	if err != nil {
+		return Result{}, err
+	}
+	workspace, composeFile, metadataFile, _, _ := e.architecturePaths(architecture)
 	if err := requireComposeFile(composeFile); err != nil {
 		return Result{}, err
 	}
@@ -449,9 +462,9 @@ func writeArchitectureDiagram(path string, architecture catalog.Architecture, st
 		stackNode := "stack_" + sanitizeNodeID(stack.Metadata.Name)
 		b.WriteString(fmt.Sprintf("  %s[%q]\n", stackNode, "Stack: "+stack.Metadata.Name))
 		b.WriteString(fmt.Sprintf("  architecture --> %s\n", stackNode))
-		for _, serviceName := range stack.Spec.Services {
-			serviceNode := "service_" + sanitizeNodeID(serviceName)
-			b.WriteString(fmt.Sprintf("  %s[%q]\n", serviceNode, "Service: "+serviceName))
+		for _, serviceEntry := range stack.Spec.Services {
+			serviceNode := "service_" + sanitizeNodeID(serviceEntry.Name)
+			b.WriteString(fmt.Sprintf("  %s[%q]\n", serviceNode, "Service: "+serviceEntry.Name))
 			b.WriteString(fmt.Sprintf("  %s --> %s\n", stackNode, serviceNode))
 		}
 	}

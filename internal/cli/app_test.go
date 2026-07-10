@@ -131,7 +131,9 @@ func TestRunServiceList(t *testing.T) {
 
 	output := stdout.String()
 	expected := []string{
-		"NAME        DESCRIPTION",
+		"Services (",
+		"NAME",
+		"-----------",
 		"minio",
 		"mongodb",
 		"nginx",
@@ -162,6 +164,7 @@ func TestRunServiceDefaultsToServiceHelp(t *testing.T) {
 		"DevBox Service commands",
 		"devbox service <subcommand>",
 		"devbox service up postgres --version 16",
+		"--image postgres:16",
 	}
 	for _, text := range expected {
 		if !strings.Contains(output, text) {
@@ -189,10 +192,11 @@ func TestRunServiceHelp(t *testing.T) {
 		"render <name>",
 		"list",
 		"info <name>",
-		"up <name> [--version v]",
+		"up <name> [options]",
 		"down <name>",
 		"logs <name>",
 		"devbox service up postgres --version 16",
+		"--env POSTGRES_DB:demo",
 	}
 	for _, text := range expected {
 		if !strings.Contains(output, text) {
@@ -381,6 +385,42 @@ func TestRunServiceUpWithVersionOverride(t *testing.T) {
 	}
 }
 
+func TestRunServiceUpWithExplicitOverrides(t *testing.T) {
+	runner := &fakeServiceRunner{
+		result: localruntime.Result{
+			Workspace:   "/tmp/devbox/services/postgres",
+			ComposeFile: "/tmp/devbox/services/postgres/docker-compose.yml",
+		},
+	}
+	app := NewWithServiceRunner(runner)
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{
+		"service", "up", "postgres",
+		"--image", "postgres:15",
+		"--target-port", "5432",
+		"--published-port", "55432",
+		"--volume", "$PWD/data:/var/lib/postgresql/data",
+		"--env", "POSTGRES_DB:airflow",
+	}, &stdout, &stderr)
+	if err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+	if runner.service.Spec.Image != "postgres:15" {
+		t.Fatalf("image mismatch: got %q", runner.service.Spec.Image)
+	}
+	if len(runner.service.Spec.Ports) != 1 || runner.service.Spec.Ports[0].Published != 55432 {
+		t.Fatalf("ports mismatch: %#v", runner.service.Spec.Ports)
+	}
+	if len(runner.service.Spec.Volumes) != 1 || runner.service.Spec.Volumes[0].LocalPath != "$PWD/data" {
+		t.Fatalf("volumes mismatch: %#v", runner.service.Spec.Volumes)
+	}
+	if got := runner.service.Spec.Env["POSTGRES_DB"]; got != "airflow" {
+		t.Fatalf("env mismatch: got %q", got)
+	}
+}
+
 func TestRunServiceUpWithoutName(t *testing.T) {
 	app := NewWithServiceRunner(&fakeServiceRunner{})
 	var stdout bytes.Buffer
@@ -429,6 +469,76 @@ func TestRunServiceUpRejectsUnknownOption(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "unknown service up option: --detach=false") {
 		t.Fatalf("expected unknown option in stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunServiceUpRejectsMismatchedPortPairs(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"service", "up", "postgres", "--target-port", "5432"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected mismatch error")
+	}
+	if !strings.Contains(stderr.String(), "service up requires matching --target-port and --published-port pairs") {
+		t.Fatalf("expected port mismatch error, got %q", stderr.String())
+	}
+}
+
+func TestRunServiceUpImageRequiresValue(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"service", "up", "postgres", "--image"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected error for missing image")
+	}
+	if !strings.Contains(stderr.String(), "service up --image requires an image") {
+		t.Fatalf("expected image error in stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunServiceUpRejectsInvalidTargetPort(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"service", "up", "postgres", "--target-port", "abc"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected invalid target port error")
+	}
+	if !strings.Contains(stderr.String(), "service up --target-port requires a number") {
+		t.Fatalf("expected target port error in stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunServiceUpRejectsInvalidVolumeMapping(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"service", "up", "postgres", "--volume", "broken"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected invalid volume error")
+	}
+	if !strings.Contains(stderr.String(), "service up --volume requires a source:target mapping") {
+		t.Fatalf("expected volume error in stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunServiceUpRejectsInvalidEnvMapping(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"service", "up", "postgres", "--env", "broken"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected invalid env error")
+	}
+	if !strings.Contains(stderr.String(), "service up --env requires a name:value mapping") {
+		t.Fatalf("expected env error in stderr, got %q", stderr.String())
 	}
 }
 
@@ -673,6 +783,20 @@ func TestRunServiceStatusWithoutName(t *testing.T) {
 	}
 }
 
+func TestRunServiceStatusRuntimeError(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{err: errors.New("docker unavailable")})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"service", "status", "postgres"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected runtime error")
+	}
+	if !strings.Contains(stderr.String(), "failed to read service status postgres: docker unavailable") {
+		t.Fatalf("expected runtime error in stderr, got %q", stderr.String())
+	}
+}
+
 func TestRunServiceRestart(t *testing.T) {
 	runner := &fakeServiceRunner{
 		result: localruntime.Result{
@@ -703,6 +827,20 @@ func TestRunServiceRestart(t *testing.T) {
 	}
 	if stderr.Len() != 0 {
 		t.Fatalf("expected empty stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunServiceRestartRuntimeError(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{err: errors.New("docker unavailable")})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"service", "restart", "postgres"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected runtime error")
+	}
+	if !strings.Contains(stderr.String(), "failed to restart service postgres: docker unavailable") {
+		t.Fatalf("expected runtime error in stderr, got %q", stderr.String())
 	}
 }
 
@@ -776,7 +914,7 @@ func TestRunStackDefaultsToStackHelp(t *testing.T) {
 		t.Fatalf("Run returned error: %v", err)
 	}
 	output := stdout.String()
-	for _, text := range []string{"DevBox Stack commands", "devbox stack <subcommand>", "devbox stack up keycloak-local"} {
+	for _, text := range []string{"DevBox Stack commands", "devbox stack <subcommand>", "devbox stack up keycloak"} {
 		if !strings.Contains(output, text) {
 			t.Fatalf("expected stack help output to contain %q, got %q", text, output)
 		}
@@ -831,7 +969,7 @@ func TestRunStackList(t *testing.T) {
 		t.Fatalf("Run returned error: %v", err)
 	}
 	output := stdout.String()
-	for _, text := range []string{"NAME", "django-dev", "fastapi-dev", "keycloak-local", "observability-local"} {
+	for _, text := range []string{"Stacks (", "NAME", "--------", "airflow", "druid", "flink", "openmetadata", "pinot", "pulsar", "trino"} {
 		if !strings.Contains(output, text) {
 			t.Fatalf("expected stack list output to contain %q, got %q", text, output)
 		}
@@ -843,11 +981,11 @@ func TestRunStackInfo(t *testing.T) {
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 
-	if err := app.Run([]string{"stack", "info", "keycloak-local"}, &stdout, &stderr); err != nil {
+	if err := app.Run([]string{"stack", "info", "keycloak"}, &stdout, &stderr); err != nil {
 		t.Fatalf("Run returned error: %v", err)
 	}
 	output := stdout.String()
-	for _, text := range []string{"Name: keycloak-local", "Services:", "postgres", "keycloak"} {
+	for _, text := range []string{"Name: keycloak", "Services:", "postgres", "keycloak"} {
 		if !strings.Contains(output, text) {
 			t.Fatalf("expected stack info output to contain %q, got %q", text, output)
 		}
@@ -859,7 +997,7 @@ func TestRunStackRender(t *testing.T) {
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 
-	if err := app.Run([]string{"stack", "render", "keycloak-local"}, &stdout, &stderr); err != nil {
+	if err := app.Run([]string{"stack", "render", "keycloak"}, &stdout, &stderr); err != nil {
 		t.Fatalf("Run returned error: %v", err)
 	}
 	output := stdout.String()
@@ -888,18 +1026,18 @@ func TestRunStackRenderMissingName(t *testing.T) {
 }
 
 func TestRunStackUp(t *testing.T) {
-	runner := &fakeServiceRunner{result: localruntime.Result{Workspace: "/tmp/devbox/stacks/keycloak-local", ComposeFile: "/tmp/devbox/stacks/keycloak-local/docker-compose.yml"}}
+	runner := &fakeServiceRunner{result: localruntime.Result{Workspace: "/tmp/devbox/stacks/keycloak", ComposeFile: "/tmp/devbox/stacks/keycloak/docker-compose.yml"}}
 	app := NewWithServiceRunner(runner)
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 
-	if err := app.Run([]string{"stack", "up", "keycloak-local"}, &stdout, &stderr); err != nil {
+	if err := app.Run([]string{"stack", "up", "keycloak"}, &stdout, &stderr); err != nil {
 		t.Fatalf("Run returned error: %v", err)
 	}
 	if runner.action != "stack-up" {
 		t.Fatalf("runner action mismatch: got %q", runner.action)
 	}
-	if !strings.Contains(stdout.String(), "Stack keycloak-local started") {
+	if !strings.Contains(stdout.String(), "Stack keycloak started") {
 		t.Fatalf("expected stack up output, got %q", stdout.String())
 	}
 }
@@ -926,31 +1064,31 @@ func TestRunStackUpRuntimeError(t *testing.T) {
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 
-	err := app.Run([]string{"stack", "up", "keycloak-local"}, &stdout, &stderr)
+	err := app.Run([]string{"stack", "up", "keycloak"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected runtime error")
 	}
 	if stdout.Len() != 0 {
 		t.Fatalf("expected empty stdout, got %q", stdout.String())
 	}
-	if !strings.Contains(stderr.String(), "failed to start stack keycloak-local: docker unavailable") {
+	if !strings.Contains(stderr.String(), "failed to start stack keycloak: docker unavailable") {
 		t.Fatalf("expected stack up runtime error in stderr, got %q", stderr.String())
 	}
 }
 
 func TestRunStackDown(t *testing.T) {
-	runner := &fakeServiceRunner{result: localruntime.Result{Workspace: "/tmp/devbox/stacks/keycloak-local", ComposeFile: "/tmp/devbox/stacks/keycloak-local/docker-compose.yml"}}
+	runner := &fakeServiceRunner{result: localruntime.Result{Workspace: "/tmp/devbox/stacks/keycloak", ComposeFile: "/tmp/devbox/stacks/keycloak/docker-compose.yml"}}
 	app := NewWithServiceRunner(runner)
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 
-	if err := app.Run([]string{"stack", "down", "keycloak-local"}, &stdout, &stderr); err != nil {
+	if err := app.Run([]string{"stack", "down", "keycloak"}, &stdout, &stderr); err != nil {
 		t.Fatalf("Run returned error: %v", err)
 	}
 	if runner.action != "stack-down" {
 		t.Fatalf("runner action mismatch: got %q", runner.action)
 	}
-	if !strings.Contains(stdout.String(), "Stack keycloak-local stopped") {
+	if !strings.Contains(stdout.String(), "Stack keycloak stopped") {
 		t.Fatalf("expected stack down output, got %q", stdout.String())
 	}
 }
@@ -977,14 +1115,14 @@ func TestRunStackDownRuntimeError(t *testing.T) {
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 
-	err := app.Run([]string{"stack", "down", "keycloak-local"}, &stdout, &stderr)
+	err := app.Run([]string{"stack", "down", "keycloak"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected runtime error")
 	}
 	if stdout.Len() != 0 {
 		t.Fatalf("expected empty stdout, got %q", stdout.String())
 	}
-	if !strings.Contains(stderr.String(), "failed to stop stack keycloak-local: compose failed") {
+	if !strings.Contains(stderr.String(), "failed to stop stack keycloak: compose failed") {
 		t.Fatalf("expected stack down runtime error in stderr, got %q", stderr.String())
 	}
 }
@@ -1044,7 +1182,7 @@ func TestRunArchitectureList(t *testing.T) {
 	if err := app.Run([]string{"architecture", "list"}, &stdout, &stderr); err != nil {
 		t.Fatalf("Run returned error: %v", err)
 	}
-	if !strings.Contains(stdout.String(), "lakehouse-minimal") {
+	if !strings.Contains(stdout.String(), "lakehouse") {
 		t.Fatalf("expected architecture list output, got %q", stdout.String())
 	}
 	if stderr.Len() != 0 {
@@ -1057,11 +1195,11 @@ func TestRunArchitectureInfo(t *testing.T) {
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 
-	if err := app.Run([]string{"architecture", "info", "lakehouse-minimal"}, &stdout, &stderr); err != nil {
+	if err := app.Run([]string{"architecture", "info", "lakehouse"}, &stdout, &stderr); err != nil {
 		t.Fatalf("Run returned error: %v", err)
 	}
 	output := stdout.String()
-	for _, text := range []string{"Name: lakehouse-minimal", "Stacks:", "lakehouse-minimal", "Profiles:", "minimal"} {
+	for _, text := range []string{"Name: lakehouse", "Stacks:", "lakehouse", "Profiles:", "minimal"} {
 		if !strings.Contains(output, text) {
 			t.Fatalf("expected architecture info output to contain %q, got %q", text, output)
 		}
@@ -1073,11 +1211,11 @@ func TestRunArchitectureRender(t *testing.T) {
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 
-	if err := app.Run([]string{"architecture", "render", "lakehouse-minimal"}, &stdout, &stderr); err != nil {
+	if err := app.Run([]string{"architecture", "render", "lakehouse"}, &stdout, &stderr); err != nil {
 		t.Fatalf("Run returned error: %v", err)
 	}
 	output := stdout.String()
-	for _, text := range []string{"services:", "  minio:", "  trino-trino-coordinator:", "  pyspark:"} {
+	for _, text := range []string{"services:", "  minio:", "  trino-coordinator:", "  pyspark:"} {
 		if !strings.Contains(output, text) {
 			t.Fatalf("expected architecture render output to contain %q, got %q", text, output)
 		}
@@ -1089,7 +1227,7 @@ func TestRunArchitectureRenderWithProfile(t *testing.T) {
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 
-	if err := app.Run([]string{"architecture", "render", "lakehouse-minimal", "--profile", "minimal"}, &stdout, &stderr); err != nil {
+	if err := app.Run([]string{"architecture", "render", "lakehouse", "--profile", "minimal"}, &stdout, &stderr); err != nil {
 		t.Fatalf("Run returned error: %v", err)
 	}
 	if !strings.Contains(stdout.String(), "  minio:") {
@@ -1100,22 +1238,22 @@ func TestRunArchitectureRenderWithProfile(t *testing.T) {
 func TestRunArchitectureUp(t *testing.T) {
 	runner := &fakeServiceRunner{
 		result: localruntime.Result{
-			Workspace:   "/tmp/devbox/architectures/lakehouse-minimal",
-			ComposeFile: "/tmp/devbox/architectures/lakehouse-minimal/docker-compose.yml",
+			Workspace:   "/tmp/devbox/architectures/lakehouse",
+			ComposeFile: "/tmp/devbox/architectures/lakehouse/docker-compose.yml",
 		},
 	}
 	app := NewWithServiceRunner(runner)
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 
-	if err := app.Run([]string{"architecture", "up", "lakehouse-minimal", "--target", "local"}, &stdout, &stderr); err != nil {
+	if err := app.Run([]string{"architecture", "up", "lakehouse", "--target", "local"}, &stdout, &stderr); err != nil {
 		t.Fatalf("Run returned error: %v", err)
 	}
 	if runner.action != "architecture-up" {
 		t.Fatalf("runner action mismatch: got %q", runner.action)
 	}
 	output := stdout.String()
-	for _, text := range []string{"Architecture lakehouse-minimal started", "Target: local", "Workspace: /tmp/devbox/architectures/lakehouse-minimal"} {
+	for _, text := range []string{"Architecture lakehouse started", "Target: local", "Workspace: /tmp/devbox/architectures/lakehouse"} {
 		if !strings.Contains(output, text) {
 			t.Fatalf("expected architecture up output to contain %q, got %q", text, output)
 		}
@@ -1125,19 +1263,44 @@ func TestRunArchitectureUp(t *testing.T) {
 func TestRunArchitectureUpWithProfile(t *testing.T) {
 	runner := &fakeServiceRunner{
 		result: localruntime.Result{
-			Workspace:   "/tmp/devbox/architectures/lakehouse-minimal",
-			ComposeFile: "/tmp/devbox/architectures/lakehouse-minimal/docker-compose.yml",
+			Workspace:   "/tmp/devbox/architectures/lakehouse",
+			ComposeFile: "/tmp/devbox/architectures/lakehouse/docker-compose.yml",
 		},
 	}
 	app := NewWithServiceRunner(runner)
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 
-	if err := app.Run([]string{"architecture", "up", "lakehouse-minimal", "--profile", "minimal"}, &stdout, &stderr); err != nil {
+	if err := app.Run([]string{"architecture", "up", "lakehouse", "--profile", "minimal"}, &stdout, &stderr); err != nil {
 		t.Fatalf("Run returned error: %v", err)
 	}
 	if !strings.Contains(stdout.String(), "Profile: minimal") {
 		t.Fatalf("expected profile output, got %q", stdout.String())
+	}
+}
+
+func TestRunArchitectureDown(t *testing.T) {
+	runner := &fakeServiceRunner{
+		result: localruntime.Result{
+			Workspace:   "/tmp/devbox/architectures/lakehouse",
+			ComposeFile: "/tmp/devbox/architectures/lakehouse/docker-compose.yml",
+		},
+	}
+	app := NewWithServiceRunner(runner)
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	if err := app.Run([]string{"architecture", "down", "lakehouse"}, &stdout, &stderr); err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+	if runner.action != "architecture-down" {
+		t.Fatalf("runner action mismatch: got %q", runner.action)
+	}
+	output := stdout.String()
+	for _, text := range []string{"Architecture lakehouse stopped", "Workspace: /tmp/devbox/architectures/lakehouse", "Compose file: /tmp/devbox/architectures/lakehouse/docker-compose.yml"} {
+		if !strings.Contains(output, text) {
+			t.Fatalf("expected architecture down output to contain %q, got %q", text, output)
+		}
 	}
 }
 
@@ -1146,10 +1309,10 @@ func TestRunArchAlias(t *testing.T) {
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 
-	if err := app.Run([]string{"arch", "info", "lakehouse-minimal"}, &stdout, &stderr); err != nil {
+	if err := app.Run([]string{"arch", "info", "lakehouse"}, &stdout, &stderr); err != nil {
 		t.Fatalf("Run returned error: %v", err)
 	}
-	if !strings.Contains(stdout.String(), "Name: lakehouse-minimal") {
+	if !strings.Contains(stdout.String(), "Name: lakehouse") {
 		t.Fatalf("expected arch alias output, got %q", stdout.String())
 	}
 }
@@ -1162,11 +1325,41 @@ func TestRunArchitectureHelp(t *testing.T) {
 	if err := app.Run([]string{"architecture", "help"}, &stdout, &stderr); err != nil {
 		t.Fatalf("Run returned error: %v", err)
 	}
-	if !strings.Contains(stdout.String(), "render <name> [--profile p]") {
-		t.Fatalf("expected architecture help output, got %q", stdout.String())
+	for _, text := range []string{"render <name> [--profile p]", "down <name>"} {
+		if !strings.Contains(stdout.String(), text) {
+			t.Fatalf("expected architecture help output to contain %q, got %q", text, stdout.String())
+		}
 	}
 	if stderr.Len() != 0 {
 		t.Fatalf("expected empty stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunArchitectureDownMissingName(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"architecture", "down"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected error for missing architecture name")
+	}
+	if !strings.Contains(stderr.String(), "architecture down requires an architecture name") {
+		t.Fatalf("expected missing architecture name in stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunArchitectureDownRuntimeError(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{err: errors.New("compose failed")})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"architecture", "down", "lakehouse"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected runtime error")
+	}
+	if !strings.Contains(stderr.String(), "failed to stop architecture lakehouse: compose failed") {
+		t.Fatalf("expected runtime error in stderr, got %q", stderr.String())
 	}
 }
 
@@ -1217,11 +1410,11 @@ func TestRunArchitectureUnknownProfile(t *testing.T) {
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 
-	err := app.Run([]string{"architecture", "render", "lakehouse-minimal", "--profile", "missing"}, &stdout, &stderr)
+	err := app.Run([]string{"architecture", "render", "lakehouse", "--profile", "missing"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected error for unknown architecture profile")
 	}
-	if !strings.Contains(stderr.String(), "failed to resolve architecture lakehouse-minimal: architecture profile not found: missing") {
+	if !strings.Contains(stderr.String(), "failed to resolve architecture lakehouse: architecture profile not found: missing") {
 		t.Fatalf("expected profile resolution error in stderr, got %q", stderr.String())
 	}
 }
@@ -1231,7 +1424,7 @@ func TestRunArchitectureRenderRejectsUnknownTarget(t *testing.T) {
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 
-	err := app.Run([]string{"architecture", "render", "lakehouse-minimal", "--target", "k8s"}, &stdout, &stderr)
+	err := app.Run([]string{"architecture", "render", "lakehouse", "--target", "k8s"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected error for unknown target")
 	}
@@ -1245,7 +1438,7 @@ func TestRunArchitectureRenderMissingProfileValue(t *testing.T) {
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 
-	err := app.Run([]string{"architecture", "render", "lakehouse-minimal", "--profile"}, &stdout, &stderr)
+	err := app.Run([]string{"architecture", "render", "lakehouse", "--profile"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected error for missing profile")
 	}
@@ -1259,7 +1452,7 @@ func TestRunArchitectureUpMissingTargetValue(t *testing.T) {
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 
-	err := app.Run([]string{"architecture", "up", "lakehouse-minimal", "--target"}, &stdout, &stderr)
+	err := app.Run([]string{"architecture", "up", "lakehouse", "--target"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected error for missing target")
 	}
@@ -1287,11 +1480,11 @@ func TestRunArchitectureUpRuntimeError(t *testing.T) {
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 
-	err := app.Run([]string{"architecture", "up", "lakehouse-minimal"}, &stdout, &stderr)
+	err := app.Run([]string{"architecture", "up", "lakehouse"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected runtime error")
 	}
-	if !strings.Contains(stderr.String(), "failed to start architecture lakehouse-minimal: docker unavailable") {
+	if !strings.Contains(stderr.String(), "failed to start architecture lakehouse: docker unavailable") {
 		t.Fatalf("expected runtime error in stderr, got %q", stderr.String())
 	}
 }
@@ -1300,6 +1493,49 @@ func TestImageWithVersionAddsTagWhenImageHasNoTag(t *testing.T) {
 	got := imageWithVersion("redis", "7")
 	if got != "redis:7" {
 		t.Fatalf("imageWithVersion mismatch: got %q", got)
+	}
+}
+
+func TestParseVolumeOverrideNamedVolume(t *testing.T) {
+	volume, err := parseVolumeOverride("postgres_data:/var/lib/postgresql/data")
+	if err != nil {
+		t.Fatalf("parseVolumeOverride returned error: %v", err)
+	}
+	if volume.Name != "postgres_data" || volume.Target != "/var/lib/postgresql/data" {
+		t.Fatalf("volume mismatch: %#v", volume)
+	}
+}
+
+func TestParseVolumeOverrideRejectsInvalidMapping(t *testing.T) {
+	if _, err := parseVolumeOverride("broken"); err == nil {
+		t.Fatal("expected invalid volume mapping error")
+	}
+}
+
+func TestParseEnvOverrideRejectsInvalidMapping(t *testing.T) {
+	if _, err := parseEnvOverride("broken"); err == nil {
+		t.Fatal("expected invalid env mapping error")
+	}
+}
+
+func TestParseCLIIntFlagRejectsInvalidNumber(t *testing.T) {
+	if _, err := parseCLIIntFlag("service up --target-port", []string{"service", "up", "postgres", "abc"}, 2); err == nil {
+		t.Fatal("expected invalid number error")
+	}
+}
+
+func TestServiceUpOptionsOverridesBuildsPorts(t *testing.T) {
+	overrides, err := serviceUpOptions{
+		image:          "postgres:16",
+		targetPorts:    []int{5432},
+		publishedPorts: []int{55432},
+		env:            []catalog.EnvVar{{Name: "POSTGRES_DB", Value: "app"}},
+	}.overrides()
+	if err != nil {
+		t.Fatalf("overrides returned error: %v", err)
+	}
+	if overrides.Image != "postgres:16" || len(overrides.Ports) != 1 || overrides.Ports[0].Published != 55432 {
+		t.Fatalf("overrides mismatch: %#v", overrides)
 	}
 }
 
@@ -1424,6 +1660,14 @@ func (f *fakeServiceRunner) UpArchitecture(ctx context.Context, architecture cat
 	if len(services) > 0 {
 		f.service = services[0]
 	}
+	if f.err != nil {
+		return localruntime.Result{}, f.err
+	}
+	return f.result, nil
+}
+
+func (f *fakeServiceRunner) DownArchitecture(ctx context.Context, architecture catalog.Architecture) (localruntime.Result, error) {
+	f.action = "architecture-down"
 	if f.err != nil {
 		return localruntime.Result{}, f.err
 	}

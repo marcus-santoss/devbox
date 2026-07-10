@@ -73,14 +73,14 @@ Examples:
 
 - django-dev
 - fastapi-dev
-- keycloak-local
-- observability-local
+- keycloak
+- observability
 - gitlab-local
 
 Example:
 
 ```bash
-devbox stack up keycloak-local
+devbox stack up keycloak
 ```
 
 ### Architecture
@@ -89,18 +89,18 @@ A reference architecture composed of one or more Stacks.
 
 Examples:
 
-- lakehouse-minimal
+- lakehouse
 
 Example:
 
 ```bash
-devbox architecture up lakehouse-minimal --target local --profile minimal
+devbox architecture up lakehouse --target local --profile minimal
 ```
 
 Short form:
 
 ```bash
-devbox arch up lakehouse-minimal --target local
+devbox arch up lakehouse --target local
 ```
 
 ## Vocabulary Policy
@@ -166,17 +166,18 @@ devbox service logs postgres
 devbox stack
 devbox stack help
 devbox stack list
-devbox stack info keycloak-local
-devbox stack render keycloak-local
-devbox stack up keycloak-local
-devbox stack down keycloak-local
+devbox stack info keycloak
+devbox stack render keycloak
+devbox stack up keycloak
+devbox stack down keycloak
 devbox architecture
 devbox architecture help
 devbox architecture list
-devbox architecture info lakehouse-minimal
-devbox architecture render lakehouse-minimal
-devbox architecture up lakehouse-minimal --target local
-devbox arch up lakehouse-minimal --target local
+devbox architecture info lakehouse
+devbox architecture render lakehouse
+devbox architecture up lakehouse --target local
+devbox architecture down lakehouse
+devbox arch up lakehouse --target local
 ```
 
 Rendering is a public CLI capability for Service, Stack and Architecture.
@@ -195,15 +196,15 @@ manual Docker validation for architecture up and workspace artifact generation
 
 The embedded catalog currently contains:
 
-- 104 Service JSON manifests: 5 curated MVP Services and 99 imported Services from `~/Containers/compose/*.yaml`.
-- 5 Stack JSON manifests: `django-dev`, `fastapi-dev`, `keycloak-local`, `lakehouse-minimal` and `observability-local`.
-- 1 Architecture JSON manifest: `lakehouse-minimal`.
+- 84 Service JSON manifests: 5 curated MVP Services and 79 imported Services from `~/Containers/compose/*.yaml`.
+- 12 Stack JSON manifests: `airflow`, `django-dev`, `druid`, `fastapi-dev`, `flink`, `keycloak`, `lakehouse`, `observability`, `openmetadata`, `pinot`, `pulsar` and `trino`.
+- 1 Architecture JSON manifest: `lakehouse`.
 
 Real Docker execution for:
 
 - `service up`, `service logs`, `service down`
 - `stack up`, `stack down`
-- `architecture up`
+- `architecture up`, `architecture down`
 
 was validated successfully.
 
@@ -226,12 +227,12 @@ Architecture workspace artifacts were validated successfully:
 
 - django-dev
 - fastapi-dev
-- keycloak-local
-- observability-local
+- keycloak
+- observability
 
 ## Recommended First Architecture
 
-- lakehouse-minimal
+- lakehouse
 
 ## Quality Bar
 

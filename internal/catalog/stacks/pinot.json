@@ -1,0 +1,16 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Stack",
+  "metadata": {
+    "name": "pinot",
+    "description": "Apache Pinot local stack"
+  },
+  "spec": {
+    "services": [
+      "pinot-controller",
+      "pinot-broker",
+      "pinot-server",
+      "pinot-minion"
+    ]
+  }
+}

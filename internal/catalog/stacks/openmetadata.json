@@ -1,0 +1,15 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Stack",
+  "metadata": {
+    "name": "openmetadata",
+    "description": "OpenMetadata local stack"
+  },
+  "spec": {
+    "services": [
+      "openmetadata-server",
+      "openmetadata-ingestion",
+      "openmetadata-execute-migrate-all"
+    ]
+  }
+}

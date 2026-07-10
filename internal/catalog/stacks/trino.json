@@ -1,0 +1,14 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Stack",
+  "metadata": {
+    "name": "trino",
+    "description": "Trino coordinator and worker stack"
+  },
+  "spec": {
+    "services": [
+      "trino-coordinator",
+      "trino-worker"
+    ]
+  }
+}

@@ -27,7 +27,7 @@ A Stack is a functional group of Services.
 Example:
 
 ```bash
-devbox stack up keycloak-local
+devbox stack up keycloak
 ```
 
 ## Architecture
