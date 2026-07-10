@@ -1,0 +1,15 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Stack",
+  "metadata": {
+    "name": "airflow",
+    "description": "Airflow Task Scheduler"
+  },
+  "spec": {
+    "services": [
+      "airflow-postgres",
+      "airflow-airflow",
+      "airflow-redis"
+    ]
+  }
+}

@@ -14,8 +14,10 @@
       }
     ],
     "env": {
-      "POSTGRES_PASSWORD": "devbox",
-      "POSTGRES_USER": "devbox"
+      "POSTGRES_PASSWORD": "${POSTGRES_PASSWORD:-devbox}",
+      "POSTGRES_USER": "${POSTGRES_USER:-devbox}",
+      "POSTGRES_DB": "${POSTGRES_DB:-devbox}",
+      "POSTGRES_PORT": "${POSTGRES_PORT:-5432}"
     },
     "volumes": [
       {

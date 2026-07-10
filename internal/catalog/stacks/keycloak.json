@@ -2,7 +2,7 @@
   "apiVersion": "devbox/v1",
   "kind": "Stack",
   "metadata": {
-    "name": "keycloak-local",
+    "name": "keycloak",
     "description": "Keycloak local identity stack"
   },
   "spec": {

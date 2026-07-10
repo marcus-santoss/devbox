@@ -178,7 +178,7 @@ func TestExecutorUpStackWritesComposeMetadataAndRunsDockerCompose(t *testing.T) 
 		t.Fatalf("UpStack returned error: %v", err)
 	}
 
-	wantWorkspace := filepath.Join(executor.WorkspaceRoot, "stacks", "keycloak-local")
+	wantWorkspace := filepath.Join(executor.WorkspaceRoot, "stacks", "keycloak")
 	wantComposeFile := filepath.Join(wantWorkspace, "docker-compose.yml")
 	wantMetadataFile := filepath.Join(wantWorkspace, "metadata.json")
 	if result.Workspace != wantWorkspace {
@@ -211,7 +211,7 @@ func TestExecutorUpStackWritesComposeMetadataAndRunsDockerCompose(t *testing.T) 
 	if err != nil {
 		t.Fatalf("failed to read metadata file: %v", err)
 	}
-	for _, text := range []string{`"stackName": "keycloak-local"`, `"postgres"`, `"keycloak"`, `"target": "local"`} {
+	for _, text := range []string{`"stackName": "keycloak"`, `"postgres"`, `"keycloak"`, `"target": "local"`} {
 		if !strings.Contains(string(metadata), text) {
 			t.Fatalf("expected metadata to contain %q, got %q", text, string(metadata))
 		}
@@ -381,7 +381,7 @@ func TestExecutorUpArchitectureWritesArtifactsAndRunsDockerCompose(t *testing.T)
 	if err != nil {
 		t.Fatalf("failed to read README: %v", err)
 	}
-	for _, text := range []string{"Architecture: lakehouse-minimal", "Profile: minimal", "- lakehouse-minimal"} {
+	for _, text := range []string{"Architecture: lakehouse", "Profile: minimal", "- lakehouse"} {
 		if !strings.Contains(string(readme), text) {
 			t.Fatalf("expected README to contain %q, got %q", text, string(readme))
 		}
@@ -391,7 +391,7 @@ func TestExecutorUpArchitectureWritesArtifactsAndRunsDockerCompose(t *testing.T)
 	if err != nil {
 		t.Fatalf("failed to read diagram: %v", err)
 	}
-	for _, text := range []string{"graph TD", "Architecture: lakehouse-minimal", "Stack: lakehouse-minimal", "Service: minio"} {
+	for _, text := range []string{"graph TD", "Architecture: lakehouse", "Stack: lakehouse", "Service: minio"} {
 		if !strings.Contains(string(diagram), text) {
 			t.Fatalf("expected diagram to contain %q, got %q", text, string(diagram))
 		}
@@ -1004,7 +1004,7 @@ func testStack() catalog.Stack {
 		APIVersion: catalog.APIVersion,
 		Kind:       "Stack",
 		Metadata: catalog.Metadata{
-			Name:        "keycloak-local",
+			Name:        "keycloak",
 			Description: "Local identity Stack",
 		},
 		Spec: catalog.StackSpec{
@@ -1065,7 +1065,7 @@ func testLakehouseStack() catalog.Stack {
 		APIVersion: catalog.APIVersion,
 		Kind:       "Stack",
 		Metadata: catalog.Metadata{
-			Name:        "lakehouse-minimal",
+			Name:        "lakehouse",
 			Description: "Minimal lakehouse local stack",
 		},
 		Spec: catalog.StackSpec{
@@ -1079,13 +1079,13 @@ func testArchitecture() catalog.Architecture {
 		APIVersion: catalog.APIVersion,
 		Kind:       "Architecture",
 		Metadata: catalog.Metadata{
-			Name:        "lakehouse-minimal",
+			Name:        "lakehouse",
 			Description: "Minimal local lakehouse architecture",
 		},
 		Spec: catalog.ArchitectureSpec{
-			Stacks: []string{"lakehouse-minimal"},
+			Stacks: []string{"lakehouse"},
 			Profiles: map[string]catalog.ArchitectureProfile{
-				"minimal": {Stacks: []string{"lakehouse-minimal"}},
+				"minimal": {Stacks: []string{"lakehouse"}},
 			},
 		},
 	}

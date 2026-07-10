@@ -13,7 +13,7 @@ The CLI will mirror the domain model.
 ```bash
 devbox service up postgres
 devbox service up postgres-gitlab
-devbox stack up keycloak-local
+devbox stack up keycloak
 devbox architecture up lakehouse --target local
 ```
 

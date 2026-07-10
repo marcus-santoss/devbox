@@ -2,7 +2,7 @@
   "apiVersion": "devbox/v1",
   "kind": "Service",
   "metadata": {
-    "name": "airflow-postgres-airflow",
+    "name": "airflow-postgres",
     "description": "postgres-airflow service imported from airflow.yaml"
   },
   "spec": {

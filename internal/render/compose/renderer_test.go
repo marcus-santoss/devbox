@@ -71,16 +71,16 @@ func TestRenderStack(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
-	stack, ok := catalog.FindStack("keycloak-local")
+	stack, ok := catalog.FindStack("keycloak")
 	if !ok {
-		t.Fatal("expected keycloak-local stack to exist")
+		t.Fatal("expected keycloak stack to exist")
 	}
 	services, err := catalog.ResolveStackServices(stack)
 	if err != nil {
 		t.Fatalf("ResolveStackServices returned error: %v", err)
 	}
 	got := RenderStack(services)
-	wantBytes, err := os.ReadFile("../../../testdata/compose/keycloak-local.yaml")
+	wantBytes, err := os.ReadFile("../../../testdata/compose/keycloak.yaml")
 	if err != nil {
 		t.Fatalf("failed to read golden file: %v", err)
 	}
@@ -96,9 +96,9 @@ func TestRenderArchitecture(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
-	architecture, ok := catalog.FindArchitecture("lakehouse-minimal")
+	architecture, ok := catalog.FindArchitecture("lakehouse")
 	if !ok {
-		t.Fatal("expected lakehouse-minimal architecture to exist")
+		t.Fatal("expected lakehouse architecture to exist")
 	}
 	services, err := catalog.ResolveArchitectureServices(architecture, "")
 	if err != nil {

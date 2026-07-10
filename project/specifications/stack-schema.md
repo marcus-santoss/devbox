@@ -19,7 +19,7 @@ The resolver keeps `spec.services` order and rejects unknown Services or publish
   "apiVersion": "devbox/v1",
   "kind": "Stack",
   "metadata": {
-    "name": "keycloak-local",
+    "name": "keycloak",
     "description": "Keycloak local identity stack"
   },
   "spec": {

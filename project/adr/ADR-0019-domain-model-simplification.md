@@ -53,14 +53,14 @@ Exemplos:
 
 - django-dev
 - fastapi-dev
-- keycloak-local
+- keycloak
 - gitlab-local
-- observability-local
+- observability
 
 Exemplo:
 
 ```bash
-devbox stack up keycloak-local
+devbox stack up keycloak
 ```
 
 Também suporta composição dinâmica:

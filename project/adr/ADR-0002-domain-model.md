@@ -32,10 +32,10 @@ A functional environment composed of services.
 
 Examples:
 
-- keycloak-local
+- keycloak
 - gitlab-local
 - django-dev
-- observability-local
+- observability
 
 ## Architecture
 
@@ -54,6 +54,6 @@ All levels are executable:
 
 ```bash
 devbox service up postgres
-devbox stack up keycloak-local
+devbox stack up keycloak
 devbox architecture up lakehouse --target local
 ```

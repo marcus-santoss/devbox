@@ -14,8 +14,8 @@ func TestLoadDefault(t *testing.T) {
 	if len(catalog.Services) != 104 {
 		t.Fatalf("expected 104 default services, got %d", len(catalog.Services))
 	}
-	if len(catalog.Stacks) != 5 {
-		t.Fatalf("expected 5 default stacks, got %d", len(catalog.Stacks))
+	if len(catalog.Stacks) != 6 {
+		t.Fatalf("expected 6 default stacks, got %d", len(catalog.Stacks))
 	}
 	if len(catalog.Architectures) != 1 {
 		t.Fatalf("expected 1 default architecture, got %d", len(catalog.Architectures))
@@ -136,7 +136,7 @@ func TestListStacksSortedByName(t *testing.T) {
 	}
 
 	stacks := catalog.ListStacks()
-	names := []string{"django-dev", "fastapi-dev", "keycloak-local", "lakehouse-minimal", "observability-local"}
+	names := []string{"airflow", "django-dev", "fastapi-dev", "keycloak", "lakehouse", "observability"}
 	for i, want := range names {
 		if stacks[i].Metadata.Name != want {
 			t.Fatalf("stack %d mismatch: want %q, got %q", i, want, stacks[i].Metadata.Name)
@@ -150,9 +150,9 @@ func TestFindStack(t *testing.T) {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
 
-	stack, ok := catalog.FindStack("keycloak-local")
+	stack, ok := catalog.FindStack("keycloak")
 	if !ok {
-		t.Fatal("expected keycloak-local stack to exist")
+		t.Fatal("expected keycloak stack to exist")
 	}
 	if len(stack.Spec.Services) != 2 {
 		t.Fatalf("expected 2 services, got %d", len(stack.Spec.Services))
@@ -180,7 +180,7 @@ func TestListArchitecturesSortedByName(t *testing.T) {
 	if len(architectures) != 1 {
 		t.Fatalf("expected 1 architecture, got %d", len(architectures))
 	}
-	if architectures[0].Metadata.Name != "lakehouse-minimal" {
+	if architectures[0].Metadata.Name != "lakehouse" {
 		t.Fatalf("architecture mismatch: got %q", architectures[0].Metadata.Name)
 	}
 }
@@ -191,9 +191,9 @@ func TestFindArchitecture(t *testing.T) {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
 
-	architecture, ok := catalog.FindArchitecture("lakehouse-minimal")
+	architecture, ok := catalog.FindArchitecture("lakehouse")
 	if !ok {
-		t.Fatal("expected lakehouse-minimal architecture to exist")
+		t.Fatal("expected lakehouse architecture to exist")
 	}
 	if len(architecture.Spec.Stacks) != 1 {
 		t.Fatalf("expected 1 stack, got %d", len(architecture.Spec.Stacks))
@@ -216,9 +216,9 @@ func TestResolveStackServices(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
-	stack, ok := catalog.FindStack("keycloak-local")
+	stack, ok := catalog.FindStack("keycloak")
 	if !ok {
-		t.Fatal("expected keycloak-local stack")
+		t.Fatal("expected keycloak stack")
 	}
 
 	services, err := catalog.ResolveStackServices(stack)
@@ -263,16 +263,16 @@ func TestResolveArchitectureStacks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
-	architecture, ok := catalog.FindArchitecture("lakehouse-minimal")
+	architecture, ok := catalog.FindArchitecture("lakehouse")
 	if !ok {
-		t.Fatal("expected lakehouse-minimal architecture")
+		t.Fatal("expected lakehouse architecture")
 	}
 
 	stacks, err := catalog.ResolveArchitectureStacks(architecture, "")
 	if err != nil {
 		t.Fatalf("ResolveArchitectureStacks returned error: %v", err)
 	}
-	if len(stacks) != 1 || stacks[0].Metadata.Name != "lakehouse-minimal" {
+	if len(stacks) != 1 || stacks[0].Metadata.Name != "lakehouse" {
 		t.Fatalf("unexpected stacks: %#v", stacks)
 	}
 }
@@ -282,16 +282,16 @@ func TestResolveArchitectureStacksByProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
-	architecture, ok := catalog.FindArchitecture("lakehouse-minimal")
+	architecture, ok := catalog.FindArchitecture("lakehouse")
 	if !ok {
-		t.Fatal("expected lakehouse-minimal architecture")
+		t.Fatal("expected lakehouse architecture")
 	}
 
 	stacks, err := catalog.ResolveArchitectureStacks(architecture, "minimal")
 	if err != nil {
 		t.Fatalf("ResolveArchitectureStacks returned error: %v", err)
 	}
-	if len(stacks) != 1 || stacks[0].Metadata.Name != "lakehouse-minimal" {
+	if len(stacks) != 1 || stacks[0].Metadata.Name != "lakehouse" {
 		t.Fatalf("unexpected stacks: %#v", stacks)
 	}
 }
@@ -301,9 +301,9 @@ func TestResolveArchitectureServices(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
-	architecture, ok := catalog.FindArchitecture("lakehouse-minimal")
+	architecture, ok := catalog.FindArchitecture("lakehouse")
 	if !ok {
-		t.Fatal("expected lakehouse-minimal architecture")
+		t.Fatal("expected lakehouse architecture")
 	}
 
 	services, err := catalog.ResolveArchitectureServices(architecture, "")
@@ -345,9 +345,9 @@ func TestResolveArchitectureStacksRejectsUnknownProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
-	architecture, ok := catalog.FindArchitecture("lakehouse-minimal")
+	architecture, ok := catalog.FindArchitecture("lakehouse")
 	if !ok {
-		t.Fatal("expected lakehouse-minimal architecture")
+		t.Fatal("expected lakehouse architecture")
 	}
 
 	if _, err := catalog.ResolveArchitectureStacks(architecture, "missing"); err == nil {
@@ -604,7 +604,7 @@ func validArchitecture(change func(*Architecture)) Architecture {
 		APIVersion: APIVersion,
 		Kind:       "Architecture",
 		Metadata: Metadata{
-			Name:        "lakehouse-minimal",
+			Name:        "lakehouse",
 			Description: "Minimal local lakehouse architecture",
 		},
 		Spec: ArchitectureSpec{

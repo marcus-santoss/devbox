@@ -179,11 +179,11 @@ Available subcommands:
 
 Examples:
   devbox architecture list
-  devbox architecture info lakehouse-minimal
-  devbox architecture render lakehouse-minimal
-  devbox architecture up lakehouse-minimal --target local
-  devbox architecture down lakehouse-minimal
-  devbox arch up lakehouse-minimal --target local
+  devbox architecture info lakehouse
+  devbox architecture render lakehouse
+  devbox architecture up lakehouse --target local
+  devbox architecture down lakehouse
+  devbox arch up lakehouse --target local
 `
 }
 
@@ -203,10 +203,10 @@ Available subcommands:
 
 Examples:
   devbox stack list
-  devbox stack info keycloak-local
-  devbox stack render keycloak-local
-  devbox stack up keycloak-local
-  devbox stack down keycloak-local
+  devbox stack info keycloak
+  devbox stack render keycloak
+  devbox stack up keycloak
+  devbox stack down keycloak
 `
 }
 

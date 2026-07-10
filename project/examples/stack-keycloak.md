@@ -1,14 +1,14 @@
 # Example — Keycloak Local Stack
 
-`keycloak-local` is the first MVP Stack used to validate the `Stack -> Services` workflow.
+`keycloak` is the first MVP Stack used to validate the `Stack -> Services` workflow.
 
 ## Commands
 
 ```bash
-devbox stack info keycloak-local
-devbox stack render keycloak-local
-devbox stack up keycloak-local
-devbox stack down keycloak-local
+devbox stack info keycloak
+devbox stack render keycloak
+devbox stack up keycloak
+devbox stack down keycloak
 ```
 
 ## Expected Services
@@ -18,9 +18,9 @@ devbox stack down keycloak-local
 
 ## Expected Runtime Artifacts
 
-After `devbox stack up keycloak-local`, DevBox writes:
+After `devbox stack up keycloak`, DevBox writes:
 
 ```text
-~/.devbox/workspaces/stacks/keycloak-local/docker-compose.yml
-~/.devbox/workspaces/stacks/keycloak-local/metadata.json
+~/.devbox/workspaces/stacks/keycloak/docker-compose.yml
+~/.devbox/workspaces/stacks/keycloak/metadata.json
 ```
