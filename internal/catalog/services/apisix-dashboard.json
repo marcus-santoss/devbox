@@ -1,0 +1,17 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "apisix-dashboard",
+    "description": "apisix-dashboard service imported from apisix.yaml"
+  },
+  "spec": {
+    "image": "apache/apisix-dashboard:3.0.2",
+    "ports": [
+      {
+        "target": 9000,
+        "published": 9000
+      }
+    ]
+  }
+}

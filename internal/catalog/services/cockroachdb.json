@@ -1,0 +1,30 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "cockroachdb",
+    "description": "cockroachdb service imported from cockroach.yaml"
+  },
+  "spec": {
+    "image": "cockroachdb/cockroach:v24.1.2",
+    "ports": [
+      {
+        "target": 26257,
+        "published": 26257
+      },
+      {
+        "target": 8080,
+        "published": 8080
+      }
+    ],
+    "env": {
+      "COCKROACH_DATABASE": "defaultdb"
+    },
+    "volumes": [
+      {
+        "name": "cockroachdb_data",
+        "target": "/cockroach/cockroach-data"
+      }
+    ]
+  }
+}

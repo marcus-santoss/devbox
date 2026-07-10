@@ -87,12 +87,12 @@ The catalog is embedded from JSON manifests in `internal/catalog/services`.
 Current catalog contents:
 
 - 5 curated MVP Services: `postgres`, `mongodb`, `valkey`, `nginx` and `minio`.
-- 97 imported Services generated from `~/Containers/compose/*.yaml`.
-- 102 Service manifests total.
+- 79 imported Services generated from `~/Containers/compose/*.yaml`.
+- 84 Service manifests total.
 - 6 Stack manifests: `airflow`, `django-dev`, `fastapi-dev`, `keycloak`, `lakehouse` and `observability`.
 - 1 Architecture manifest: `lakehouse`.
 
-Multi-Service Compose files are split into individual manifests. Imported Services from those files use `<compose-file>-<service-name>` names, for example `druid-coordinator` and `postgres-pgadmin`.
+Multi-Service Compose files are normalized into pure product or component Service names. Stack-specific customization now belongs in Stack manifests through inline overrides.
 
 Sensitive environment values in imported manifests are sanitized to `${VAR:-}` placeholders. The curated MVP Services keep explicit local-only development defaults.
 
@@ -116,7 +116,7 @@ Each Architecture resolves ordered Stacks and then ordered Services. The MVP sup
 `lakehouse` currently resolves to:
 
 - Stack: `lakehouse`
-- Services: `minio`, `trino-trino-coordinator`, `pyspark`
+- Services: `minio`, `trino-coordinator`, `pyspark`
 
 ## Local Runtime
 

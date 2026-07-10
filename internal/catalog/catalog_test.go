@@ -12,8 +12,8 @@ func TestLoadDefault(t *testing.T) {
 		t.Fatalf("LoadDefault returned error: %v", err)
 	}
 
-	if len(catalog.Services) != 102 {
-		t.Fatalf("expected 102 default services, got %d", len(catalog.Services))
+	if len(catalog.Services) != 84 {
+		t.Fatalf("expected 84 default services, got %d", len(catalog.Services))
 	}
 	if len(catalog.Stacks) != 6 {
 		t.Fatalf("expected 6 default stacks, got %d", len(catalog.Stacks))
@@ -434,6 +434,36 @@ func TestResolveStackServicesAppliesOverridesToCatalogService(t *testing.T) {
 	}
 }
 
+func TestResolveStackServicesDoesNotMutateCatalogService(t *testing.T) {
+	catalog := &Catalog{
+		Services: []Service{
+			validService(func(service *Service) {
+				service.Spec.Env = map[string]string{"POSTGRES_DB": "devbox"}
+			}),
+		},
+	}
+	stack := Stack{
+		APIVersion: APIVersion,
+		Kind:       "Stack",
+		Metadata:   Metadata{Name: "override", Description: "override stack"},
+		Spec: StackSpec{Services: StackServices{{
+			Name:      "postgres",
+			Overrides: ServiceOverrides{Env: []EnvVar{{Name: "POSTGRES_DB", Value: "airflow"}}},
+		}}},
+	}
+
+	services, err := catalog.ResolveStackServices(stack)
+	if err != nil {
+		t.Fatalf("ResolveStackServices returned error: %v", err)
+	}
+	if got := services[0].Spec.Env["POSTGRES_DB"]; got != "airflow" {
+		t.Fatalf("resolved env mismatch: got %q", got)
+	}
+	if got := catalog.Services[0].Spec.Env["POSTGRES_DB"]; got != "devbox" {
+		t.Fatalf("catalog service was mutated: got %q", got)
+	}
+}
+
 func TestResolveStackServicesCreatesInlineServiceWhenImageProvided(t *testing.T) {
 	catalog := &Catalog{}
 	stack := Stack{
@@ -548,7 +578,7 @@ func TestResolveArchitectureServices(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveArchitectureServices returned error: %v", err)
 	}
-	names := []string{"minio", "trino-trino-coordinator", "pyspark"}
+	names := []string{"minio", "trino-coordinator", "pyspark"}
 	if len(services) != len(names) {
 		t.Fatalf("expected %d services, got %d", len(names), len(services))
 	}

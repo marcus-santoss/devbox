@@ -1,0 +1,17 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "hive-metastore",
+    "description": "hive-metastore service imported from minio.yaml"
+  },
+  "spec": {
+    "image": "apache/hive:4.0.0",
+    "ports": [
+      {
+        "target": 9083,
+        "published": 9083
+      }
+    ]
+  }
+}

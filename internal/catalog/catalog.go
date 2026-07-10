@@ -387,6 +387,7 @@ func (o ServiceOverrides) IsZero() bool {
 func (c *Catalog) ApplyServiceOverrides(name string, overrides ServiceOverrides) (Service, error) {
 	service, ok := c.FindService(name)
 	if ok {
+		service = cloneService(service)
 		service.Metadata.Name = name
 	} else {
 		if overrides.Image == "" {
@@ -422,6 +423,19 @@ func (c *Catalog) ApplyServiceOverrides(name string, overrides ServiceOverrides)
 		return Service{}, err
 	}
 	return service, nil
+}
+
+func cloneService(service Service) Service {
+	cloned := service
+	cloned.Spec.Ports = append([]Port(nil), service.Spec.Ports...)
+	cloned.Spec.Volumes = append([]Volume(nil), service.Spec.Volumes...)
+	if service.Spec.Env != nil {
+		cloned.Spec.Env = make(map[string]string, len(service.Spec.Env))
+		for key, value := range service.Spec.Env {
+			cloned.Spec.Env[key] = value
+		}
+	}
+	return cloned
 }
 
 // Validate checks the catalog invariants required before rendering.

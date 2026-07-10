@@ -1034,7 +1034,7 @@ func testTrinoService() catalog.Service {
 		APIVersion: catalog.APIVersion,
 		Kind:       "Service",
 		Metadata: catalog.Metadata{
-			Name:        "trino-trino-coordinator",
+			Name:        "trino-coordinator",
 			Description: "Trino coordinator",
 		},
 		Spec: catalog.ServiceSpec{
@@ -1069,7 +1069,7 @@ func testLakehouseStack() catalog.Stack {
 			Description: "Minimal lakehouse local stack",
 		},
 		Spec: catalog.StackSpec{
-			Services: catalog.StackServices{{Name: "minio"}, {Name: "trino-trino-coordinator"}, {Name: "pyspark"}},
+			Services: catalog.StackServices{{Name: "minio"}, {Name: "trino-coordinator"}, {Name: "pyspark"}},
 		},
 	}
 }

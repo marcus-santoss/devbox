@@ -7,8 +7,8 @@
   },
   "spec": {
     "services": [
-      "prometheus-prometheus",
-      "prometheus-grafana"
+      "prometheus",
+      "grafana"
     ]
   }
 }

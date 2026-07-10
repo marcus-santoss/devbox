@@ -1,0 +1,20 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "trino-worker",
+    "description": "trino-worker service imported from trino.yaml"
+  },
+  "spec": {
+    "image": "trinodb/trino:latest",
+    "env": {
+      "TRINO_ENVIRONMENT": "production"
+    },
+    "volumes": [
+      {
+        "name": "trino_etc",
+        "target": "/etc/trino"
+      }
+    ]
+  }
+}

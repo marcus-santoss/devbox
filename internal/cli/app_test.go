@@ -1213,7 +1213,7 @@ func TestRunArchitectureRender(t *testing.T) {
 		t.Fatalf("Run returned error: %v", err)
 	}
 	output := stdout.String()
-	for _, text := range []string{"services:", "  minio:", "  trino-trino-coordinator:", "  pyspark:"} {
+	for _, text := range []string{"services:", "  minio:", "  trino-coordinator:", "  pyspark:"} {
 		if !strings.Contains(output, text) {
 			t.Fatalf("expected architecture render output to contain %q, got %q", text, output)
 		}

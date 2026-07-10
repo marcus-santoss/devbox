@@ -8,7 +8,7 @@
   "spec": {
     "services": [
       "minio",
-      "trino-trino-coordinator",
+      "trino-coordinator",
       "pyspark"
     ]
   }

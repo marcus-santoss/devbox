@@ -7,7 +7,7 @@
   },
   "spec": {
     "services": {
-      "airflow-postgres": {
+      "postgres": {
         "image": "postgres:16-alpine",
         "ports": [
           {
@@ -30,15 +30,15 @@
           }
         ]
       },
-      "airflow-airflow": {
+      "airflow": {
         "env": [
           {
             "name": "AIRFLOW__DATABASE__SQL_ALCHEMY_CONN",
-            "value": "postgresql+psycopg2://airflow:${POSTGRES_PASSWORD:-}@airflow-postgres:5432/airflow"
+            "value": "postgresql+psycopg2://airflow:${POSTGRES_PASSWORD:-}@postgres:5432/airflow"
           }
         ]
       },
-      "airflow-redis": {
+      "redis": {
         "image": "redis:7-alpine",
         "ports": [
           {

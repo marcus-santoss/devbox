@@ -129,7 +129,7 @@ func TestRenderArchitecture(t *testing.T) {
 	if !strings.Contains(got, "  minio:\n") {
 		t.Fatalf("expected rendered architecture to contain minio, got %q", got)
 	}
-	if !strings.Contains(got, "  trino-trino-coordinator:\n") {
+	if !strings.Contains(got, "  trino-coordinator:\n") {
 		t.Fatalf("expected rendered architecture to contain trino, got %q", got)
 	}
 	if !strings.Contains(got, "  pyspark:\n") {
