@@ -346,11 +346,11 @@ func runServiceList(ctx Context) error {
 		_, _ = fmt.Fprintf(ctx.Stderr, "failed to load catalog: %v\n", err)
 		return err
 	}
-
-	_, _ = fmt.Fprintln(ctx.Stdout, "NAME        DESCRIPTION")
+	rows := make([][2]string, 0, len(catalog.Services))
 	for _, service := range catalog.ListServices() {
-		_, _ = fmt.Fprintf(ctx.Stdout, "%-10s  %s\n", service.Metadata.Name, service.Metadata.Description)
+		rows = append(rows, [2]string{service.Metadata.Name, service.Metadata.Description})
 	}
+	renderNameDescriptionTable(ctx.Stdout, "Services", rows)
 	return nil
 }
 
@@ -361,10 +361,11 @@ func runStackList(ctx Context) error {
 		return err
 	}
 
-	_, _ = fmt.Fprintln(ctx.Stdout, "NAME                 DESCRIPTION")
+	rows := make([][2]string, 0, len(catalog.Stacks))
 	for _, stack := range catalog.ListStacks() {
-		_, _ = fmt.Fprintf(ctx.Stdout, "%-20s %s\n", stack.Metadata.Name, stack.Metadata.Description)
+		rows = append(rows, [2]string{stack.Metadata.Name, stack.Metadata.Description})
 	}
+	renderNameDescriptionTable(ctx.Stdout, "Stacks", rows)
 	return nil
 }
 
@@ -1018,4 +1019,19 @@ func imageWithVersion(image string, version string) string {
 		return image[:lastColon+1] + version
 	}
 	return image + ":" + version
+}
+
+func renderNameDescriptionTable(w io.Writer, title string, rows [][2]string) {
+	nameWidth := len("NAME")
+	for _, row := range rows {
+		if len(row[0]) > nameWidth {
+			nameWidth = len(row[0])
+		}
+	}
+	_, _ = fmt.Fprintf(w, "%s (%d)\n", title, len(rows))
+	_, _ = fmt.Fprintf(w, "%-*s  %s\n", nameWidth, "NAME", "DESCRIPTION")
+	_, _ = fmt.Fprintf(w, "%s  %s\n", strings.Repeat("-", nameWidth), strings.Repeat("-", len("DESCRIPTION")))
+	for _, row := range rows {
+		_, _ = fmt.Fprintf(w, "%-*s  %s\n", nameWidth, row[0], row[1])
+	}
 }

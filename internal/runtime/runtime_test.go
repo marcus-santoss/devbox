@@ -40,7 +40,7 @@ func TestExecutorUpWritesComposeMetadataAndRunsDockerCompose(t *testing.T) {
 	if result.MetadataFile != wantMetadataFile {
 		t.Fatalf("metadata file mismatch: want %q, got %q", wantMetadataFile, result.MetadataFile)
 	}
-	if !reflect.DeepEqual(compose.calls, []string{"check-available", "check-daemon", "up"}) {
+	if !reflect.DeepEqual(compose.calls, []string{"check-available", "up"}) {
 		t.Fatalf("compose calls mismatch: got %#v", compose.calls)
 	}
 
@@ -624,7 +624,7 @@ func TestExecutorRestartRunsDownThenUp(t *testing.T) {
 		t.Fatalf("Restart returned error: %v", err)
 	}
 
-	want := []string{"down", "check-available", "check-daemon", "up"}
+	want := []string{"down", "check-available", "up"}
 	if !reflect.DeepEqual(compose.calls, want) {
 		t.Fatalf("compose calls mismatch: want %#v, got %#v", want, compose.calls)
 	}
@@ -654,18 +654,6 @@ func TestExecutorUpReturnsAvailabilityError(t *testing.T) {
 
 	if _, err := executor.Up(context.Background(), testService()); !errors.Is(err, wantErr) {
 		t.Fatalf("expected availability error %v, got %v", wantErr, err)
-	}
-}
-
-func TestExecutorUpReturnsDaemonError(t *testing.T) {
-	wantErr := errors.New("daemon missing")
-	executor := &Executor{
-		WorkspaceRoot: t.TempDir(),
-		Compose:       &fakeComposeRunner{errOn: "check-daemon", err: wantErr},
-	}
-
-	if _, err := executor.Up(context.Background(), testService()); !errors.Is(err, wantErr) {
-		t.Fatalf("expected daemon error %v, got %v", wantErr, err)
 	}
 }
 

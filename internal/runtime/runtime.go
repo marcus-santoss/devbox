@@ -102,9 +102,6 @@ func (e *Executor) Up(ctx context.Context, service catalog.Service) (Result, err
 	if err := composeRunner.CheckAvailable(ctx); err != nil {
 		return Result{}, err
 	}
-	if err := composeRunner.CheckDaemon(ctx); err != nil {
-		return Result{}, err
-	}
 	if err := e.checkPorts(service); err != nil {
 		return Result{}, err
 	}
