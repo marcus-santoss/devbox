@@ -6,10 +6,47 @@
     "description": "Airflow Task Scheduler"
   },
   "spec": {
-    "services": [
-      "airflow-postgres",
-      "airflow-airflow",
-      "airflow-redis"
-    ]
+    "services": {
+      "airflow-postgres": {
+        "image": "postgres:16-alpine",
+        "ports": [
+          {
+            "target": 5432,
+            "published": 5433
+          }
+        ],
+        "env": [
+          {
+            "name": "POSTGRES_DB",
+            "value": "airflow"
+          },
+          {
+            "name": "POSTGRES_USER",
+            "value": "airflow"
+          },
+          {
+            "name": "POSTGRES_PASSWORD",
+            "value": "${POSTGRES_PASSWORD:-}"
+          }
+        ]
+      },
+      "airflow-airflow": {
+        "env": [
+          {
+            "name": "AIRFLOW__DATABASE__SQL_ALCHEMY_CONN",
+            "value": "postgresql+psycopg2://airflow:${POSTGRES_PASSWORD:-}@airflow-postgres:5432/airflow"
+          }
+        ]
+      },
+      "airflow-redis": {
+        "image": "redis:7-alpine",
+        "ports": [
+          {
+            "target": 6379,
+            "published": 6379
+          }
+        ]
+      }
+    }
   }
 }

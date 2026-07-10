@@ -2,7 +2,7 @@
   "apiVersion": "devbox/v1",
   "kind": "Service",
   "metadata": {
-    "name": "python",
+    "name": "python:3.12",
     "description": "python service imported from python.yaml"
   },
   "spec": {

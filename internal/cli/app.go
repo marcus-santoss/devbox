@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
 
 	"devbox/internal/catalog"
@@ -318,7 +319,7 @@ Available subcommands:
   list                    List available Services
   info <name>             Show catalog details for one Service
   render <name>           Render one Service as Docker Compose YAML
-  up <name> [--version v] Start one Service locally
+  up <name> [options]     Start one Service locally
   down <name>             Stop one local Service workspace
   logs <name>             Follow logs for one local Service workspace
   status <name>           Show local runtime status for one Service
@@ -330,6 +331,8 @@ Examples:
   devbox service render postgres
   devbox service up postgres
   devbox service up postgres --version 16
+  devbox service up postgres --image postgres:16 --target-port 5432 --published-port 55432
+  devbox service up postgres --env POSTGRES_DB:demo --volume $PWD/data:/var/lib/postgresql/data
   devbox service status postgres
   devbox service restart postgres
   devbox service logs postgres
@@ -541,18 +544,30 @@ func (a *App) runServiceUp(ctx Context) error {
 		return fmt.Errorf("service up requires a service name")
 	}
 
-	catalog, err := catalog.LoadDefault()
+	catalogRef, err := catalog.LoadDefault()
 	if err != nil {
 		_, _ = fmt.Fprintf(ctx.Stderr, "failed to load catalog: %v\n", err)
 		return err
 	}
 
-	service, ok := catalog.FindService(opts.name)
+	service, ok := catalogRef.FindService(opts.name)
 	if !ok {
 		_, _ = fmt.Fprintf(ctx.Stderr, "service not found: %s\n", opts.name)
 		return fmt.Errorf("service not found: %s", opts.name)
 	}
 
+	overrides, err := opts.overrides()
+	if err != nil {
+		_, _ = fmt.Fprintf(ctx.Stderr, "%v\n", err)
+		return err
+	}
+	if !overrides.IsZero() {
+		service, err = catalogRef.ApplyServiceOverrides(service.Metadata.Name, overrides)
+		if err != nil {
+			_, _ = fmt.Fprintf(ctx.Stderr, "failed to override service %s: %v\n", opts.name, err)
+			return err
+		}
+	}
 	if opts.version != "" {
 		service.Spec.Image = imageWithVersion(service.Spec.Image, opts.version)
 	}
@@ -868,8 +883,13 @@ func loadArchitectureArg(ctx Context, subcommand string, opts architectureOption
 }
 
 type serviceUpOptions struct {
-	name    string
-	version string
+	name           string
+	version        string
+	image          string
+	targetPorts    []int
+	publishedPorts []int
+	volumes        []catalog.Volume
+	env            []catalog.EnvVar
 }
 
 func parseServiceUpArgs(args []string) (serviceUpOptions, error) {
@@ -886,12 +906,109 @@ func parseServiceUpArgs(args []string) (serviceUpOptions, error) {
 			}
 			opts.version = strings.TrimSpace(args[i+1])
 			i++
+		case "--image":
+			if i+1 >= len(args) || strings.TrimSpace(args[i+1]) == "" || strings.HasPrefix(args[i+1], "-") {
+				return serviceUpOptions{}, fmt.Errorf("service up --image requires an image")
+			}
+			opts.image = strings.TrimSpace(args[i+1])
+			i++
+		case "--target-port":
+			value, err := parseCLIIntFlag("service up --target-port", args, i)
+			if err != nil {
+				return serviceUpOptions{}, err
+			}
+			opts.targetPorts = append(opts.targetPorts, value)
+			i++
+		case "--published-port":
+			value, err := parseCLIIntFlag("service up --published-port", args, i)
+			if err != nil {
+				return serviceUpOptions{}, err
+			}
+			opts.publishedPorts = append(opts.publishedPorts, value)
+			i++
+		case "--volume":
+			if i+1 >= len(args) || strings.TrimSpace(args[i+1]) == "" || strings.HasPrefix(args[i+1], "-") {
+				return serviceUpOptions{}, fmt.Errorf("service up --volume requires a source:target mapping")
+			}
+			volume, err := parseVolumeOverride(args[i+1])
+			if err != nil {
+				return serviceUpOptions{}, fmt.Errorf("service up --volume %v", err)
+			}
+			opts.volumes = append(opts.volumes, volume)
+			i++
+		case "--env":
+			if i+1 >= len(args) || strings.TrimSpace(args[i+1]) == "" || strings.HasPrefix(args[i+1], "-") {
+				return serviceUpOptions{}, fmt.Errorf("service up --env requires a name:value mapping")
+			}
+			env, err := parseEnvOverride(args[i+1])
+			if err != nil {
+				return serviceUpOptions{}, fmt.Errorf("service up --env %v", err)
+			}
+			opts.env = append(opts.env, env)
+			i++
 		default:
 			return serviceUpOptions{}, fmt.Errorf("unknown service up option: %s", args[i])
 		}
 	}
 
 	return opts, nil
+}
+
+func (o serviceUpOptions) overrides() (catalog.ServiceOverrides, error) {
+	overrides := catalog.ServiceOverrides{
+		Image:   o.image,
+		Volumes: append([]catalog.Volume(nil), o.volumes...),
+		Env:     append([]catalog.EnvVar(nil), o.env...),
+	}
+	if len(o.targetPorts) != len(o.publishedPorts) {
+		return catalog.ServiceOverrides{}, fmt.Errorf("service up requires matching --target-port and --published-port pairs")
+	}
+	for i := range o.targetPorts {
+		overrides.Ports = append(overrides.Ports, catalog.Port{
+			Target:    o.targetPorts[i],
+			Published: o.publishedPorts[i],
+		})
+	}
+	return overrides, nil
+}
+
+func parseCLIIntFlag(flag string, args []string, index int) (int, error) {
+	if index+1 >= len(args) || strings.TrimSpace(args[index+1]) == "" || strings.HasPrefix(args[index+1], "-") {
+		return 0, fmt.Errorf("%s requires a number", flag)
+	}
+	value, err := strconv.Atoi(strings.TrimSpace(args[index+1]))
+	if err != nil {
+		return 0, fmt.Errorf("%s requires a number", flag)
+	}
+	return value, nil
+}
+
+func parseVolumeOverride(value string) (catalog.Volume, error) {
+	parts := strings.SplitN(strings.TrimSpace(value), ":", 2)
+	if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
+		return catalog.Volume{}, fmt.Errorf("requires a source:target mapping")
+	}
+	source := strings.TrimSpace(parts[0])
+	target := strings.TrimSpace(parts[1])
+	if looksLikeBindMount(source) {
+		return catalog.Volume{LocalPath: source, ContainerPath: target}, nil
+	}
+	return catalog.Volume{Name: source, Target: target}, nil
+}
+
+func parseEnvOverride(value string) (catalog.EnvVar, error) {
+	parts := strings.SplitN(strings.TrimSpace(value), ":", 2)
+	if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" {
+		return catalog.EnvVar{}, fmt.Errorf("requires a name:value mapping")
+	}
+	return catalog.EnvVar{Name: strings.TrimSpace(parts[0]), Value: strings.TrimSpace(parts[1])}, nil
+}
+
+func looksLikeBindMount(source string) bool {
+	return strings.HasPrefix(source, "/") ||
+		strings.HasPrefix(source, ".") ||
+		strings.HasPrefix(source, "~") ||
+		strings.HasPrefix(source, "$")
 }
 
 func imageWithVersion(image string, version string) string {

@@ -2,7 +2,7 @@
   "apiVersion": "devbox/v1",
   "kind": "Service",
   "metadata": {
-    "name": "redis-redis",
+    "name": "redis",
     "description": "redis service imported from redis.yaml"
   },
   "spec": {

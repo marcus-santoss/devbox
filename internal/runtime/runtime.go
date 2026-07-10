@@ -465,9 +465,9 @@ func writeArchitectureDiagram(path string, architecture catalog.Architecture, st
 		stackNode := "stack_" + sanitizeNodeID(stack.Metadata.Name)
 		b.WriteString(fmt.Sprintf("  %s[%q]\n", stackNode, "Stack: "+stack.Metadata.Name))
 		b.WriteString(fmt.Sprintf("  architecture --> %s\n", stackNode))
-		for _, serviceName := range stack.Spec.Services {
-			serviceNode := "service_" + sanitizeNodeID(serviceName)
-			b.WriteString(fmt.Sprintf("  %s[%q]\n", serviceNode, "Service: "+serviceName))
+		for _, serviceEntry := range stack.Spec.Services {
+			serviceNode := "service_" + sanitizeNodeID(serviceEntry.Name)
+			b.WriteString(fmt.Sprintf("  %s[%q]\n", serviceNode, "Service: "+serviceEntry.Name))
 			b.WriteString(fmt.Sprintf("  %s --> %s\n", stackNode, serviceNode))
 		}
 	}

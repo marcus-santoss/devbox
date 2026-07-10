@@ -1,12 +1,15 @@
 package catalog
 
 import (
+	"bytes"
 	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"sort"
+	"strconv"
+	"strings"
 )
 
 const APIVersion = "devbox/v1"
@@ -45,7 +48,16 @@ type Stack struct {
 
 // StackSpec contains Stack composition defaults.
 type StackSpec struct {
-	Services []string `json:"services"`
+	Services StackServices `json:"services"`
+}
+
+// StackServices preserves manifest order and optional per-entry overrides.
+type StackServices []StackService
+
+// StackService describes one service entry inside a Stack.
+type StackService struct {
+	Name      string           `json:"name"`
+	Overrides ServiceOverrides `json:"overrides,omitempty"`
 }
 
 // Architecture is a named group of Stacks.
@@ -77,14 +89,31 @@ type ServiceSpec struct {
 
 // Port maps a container port to a local published port.
 type Port struct {
-	Target    int `json:"target"`
-	Published int `json:"published"`
+	Name      string `json:"name,omitempty"`
+	Target    int    `json:"target"`
+	Published int    `json:"published"`
 }
 
 // Volume maps a named volume to a service path.
 type Volume struct {
-	Name   string `json:"name"`
-	Target string `json:"target"`
+	Name          string `json:"name,omitempty"`
+	LocalPath     string `json:"localPath,omitempty"`
+	Target        string `json:"target,omitempty"`
+	ContainerPath string `json:"containerPath,omitempty"`
+}
+
+// EnvVar describes one environment key/value override entry.
+type EnvVar struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// ServiceOverrides captures CLI or Stack-level customizations.
+type ServiceOverrides struct {
+	Image   string   `json:"image,omitempty"`
+	Ports   []Port   `json:"ports,omitempty"`
+	Volumes []Volume `json:"volumes,omitempty"`
+	Env     []EnvVar `json:"env,omitempty"`
 }
 
 // LoadDefault returns the embedded local manifest catalog used by the MVP.
@@ -203,40 +232,204 @@ func loadServiceManifest(fsys fs.FS, path string) (Service, error) {
 	return service, nil
 }
 
+// UnmarshalJSON accepts either the legacy array form or the ordered object form.
+func (s *StackServices) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		*s = nil
+		return nil
+	}
+	switch trimmed[0] {
+	case '[':
+		var names []string
+		if err := json.Unmarshal(trimmed, &names); err != nil {
+			return err
+		}
+		services := make(StackServices, 0, len(names))
+		for _, name := range names {
+			services = append(services, StackService{Name: strings.TrimSpace(name)})
+		}
+		*s = services
+		return nil
+	case '{':
+		decoder := json.NewDecoder(bytes.NewReader(trimmed))
+		token, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		delim, ok := token.(json.Delim)
+		if !ok || delim != '{' {
+			return errors.New("stack services must be an object")
+		}
+		services := make(StackServices, 0)
+		for decoder.More() {
+			key, err := decoder.Token()
+			if err != nil {
+				return err
+			}
+			name, ok := key.(string)
+			if !ok {
+				return errors.New("stack service name must be a string")
+			}
+			var overrides ServiceOverrides
+			if err := decoder.Decode(&overrides); err != nil {
+				return err
+			}
+			services = append(services, StackService{
+				Name:      strings.TrimSpace(name),
+				Overrides: overrides,
+			})
+		}
+		if _, err := decoder.Token(); err != nil {
+			return err
+		}
+		*s = services
+		return nil
+	default:
+		return errors.New("stack services must be an array or object")
+	}
+}
+
+// UnmarshalJSON accepts integer or quoted numeric values for target/published.
+func (p *Port) UnmarshalJSON(data []byte) error {
+	type rawPort struct {
+		Name      string          `json:"name"`
+		Target    json.RawMessage `json:"target"`
+		Published json.RawMessage `json:"published"`
+	}
+	var raw rawPort
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	target, err := parseJSONInt(raw.Target, "target")
+	if err != nil {
+		return err
+	}
+	published, err := parseJSONInt(raw.Published, "published")
+	if err != nil {
+		return err
+	}
+	p.Name = strings.TrimSpace(raw.Name)
+	p.Target = target
+	p.Published = published
+	return nil
+}
+
+// UnmarshalJSON accepts either name/target or localPath/containerPath volume forms.
+func (v *Volume) UnmarshalJSON(data []byte) error {
+	type rawVolume struct {
+		Name          string `json:"name"`
+		LocalPath     string `json:"localPath"`
+		Target        string `json:"target"`
+		ContainerPath string `json:"containerPath"`
+	}
+	var raw rawVolume
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	v.Name = strings.TrimSpace(raw.Name)
+	v.LocalPath = strings.TrimSpace(raw.LocalPath)
+	v.Target = strings.TrimSpace(raw.Target)
+	v.ContainerPath = strings.TrimSpace(raw.ContainerPath)
+	return nil
+}
+
+func parseJSONInt(raw json.RawMessage, field string) (int, error) {
+	if len(raw) == 0 {
+		return 0, fmt.Errorf("service spec.ports.%s is required", field)
+	}
+	var value int
+	if err := json.Unmarshal(raw, &value); err == nil {
+		return value, nil
+	}
+	var text string
+	if err := json.Unmarshal(raw, &text); err != nil {
+		return 0, fmt.Errorf("service spec.ports.%s must be an integer", field)
+	}
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return 0, fmt.Errorf("service spec.ports.%s is required", field)
+	}
+	value, err := strconv.Atoi(text)
+	if err != nil {
+		return 0, fmt.Errorf("service spec.ports.%s must be an integer", field)
+	}
+	return value, nil
+}
+
+// Source returns the effective volume source identifier.
+func (v Volume) Source() string {
+	if v.LocalPath != "" {
+		return v.LocalPath
+	}
+	return v.Name
+}
+
+// Destination returns the effective container mount path.
+func (v Volume) Destination() string {
+	if v.ContainerPath != "" {
+		return v.ContainerPath
+	}
+	return v.Target
+}
+
+// IsNamed reports whether the volume should be declared under Docker named volumes.
+func (v Volume) IsNamed() bool {
+	return v.Name != "" && v.LocalPath == ""
+}
+
+// IsZero reports whether no override field was provided.
+func (o ServiceOverrides) IsZero() bool {
+	return o.Image == "" && len(o.Ports) == 0 && len(o.Volumes) == 0 && len(o.Env) == 0
+}
+
+// ApplyServiceOverrides resolves a catalog service and applies override values.
+func (c *Catalog) ApplyServiceOverrides(name string, overrides ServiceOverrides) (Service, error) {
+	service, ok := c.FindService(name)
+	if ok {
+		service.Metadata.Name = name
+	} else {
+		if overrides.Image == "" {
+			return Service{}, fmt.Errorf("stack references unknown service: %s", name)
+		}
+		service = Service{
+			APIVersion: APIVersion,
+			Kind:       "Service",
+			Metadata: Metadata{
+				Name:        name,
+				Description: "Inline stack service",
+			},
+		}
+	}
+	if overrides.Image != "" {
+		service.Spec.Image = overrides.Image
+	}
+	if len(overrides.Ports) > 0 {
+		service.Spec.Ports = append([]Port(nil), overrides.Ports...)
+	}
+	if len(overrides.Volumes) > 0 {
+		service.Spec.Volumes = append([]Volume(nil), overrides.Volumes...)
+	}
+	if len(overrides.Env) > 0 {
+		if service.Spec.Env == nil {
+			service.Spec.Env = map[string]string{}
+		}
+		for _, env := range overrides.Env {
+			service.Spec.Env[env.Name] = env.Value
+		}
+	}
+	if err := validateService(service); err != nil {
+		return Service{}, err
+	}
+	return service, nil
+}
+
 // Validate checks the catalog invariants required before rendering.
 func (c *Catalog) Validate() error {
 	seen := make(map[string]struct{}, len(c.Services))
 	for _, service := range c.Services {
-		if service.APIVersion != APIVersion {
-			return errors.New("service has unsupported apiVersion")
-		}
-		if service.Kind != "Service" {
-			return errors.New("catalog item kind must be Service")
-		}
-		if service.Metadata.Name == "" {
-			return errors.New("service metadata.name is required")
-		}
-		if service.Metadata.Description == "" {
-			return errors.New("service metadata.description is required")
-		}
-		if service.Spec.Image == "" {
-			return errors.New("service spec.image is required")
-		}
-		for _, port := range service.Spec.Ports {
-			if port.Target <= 0 {
-				return errors.New("service spec.ports.target must be greater than zero")
-			}
-			if port.Published <= 0 {
-				return errors.New("service spec.ports.published must be greater than zero")
-			}
-		}
-		for _, volume := range service.Spec.Volumes {
-			if volume.Name == "" {
-				return errors.New("service spec.volumes.name is required")
-			}
-			if volume.Target == "" {
-				return errors.New("service spec.volumes.target is required")
-			}
+		if err := validateService(service); err != nil {
+			return err
 		}
 		if _, exists := seen[service.Metadata.Name]; exists {
 			return errors.New("service names must be unique")
@@ -261,13 +454,42 @@ func (c *Catalog) Validate() error {
 		if len(stack.Spec.Services) == 0 {
 			return errors.New("stack spec.services is required")
 		}
-		for _, serviceName := range stack.Spec.Services {
-			if serviceName == "" {
+		seenEntries := map[string]struct{}{}
+		for _, serviceEntry := range stack.Spec.Services {
+			if serviceEntry.Name == "" {
 				return errors.New("stack spec.services entries must not be empty")
 			}
-			if _, ok := serviceNames[serviceName]; !ok {
-				return fmt.Errorf("stack references unknown service: %s", serviceName)
+			if _, exists := seenEntries[serviceEntry.Name]; exists {
+				return errors.New("stack service names must be unique")
 			}
+			seenEntries[serviceEntry.Name] = struct{}{}
+			for _, env := range serviceEntry.Overrides.Env {
+				if strings.TrimSpace(env.Name) == "" {
+					return errors.New("stack service env name is required")
+				}
+			}
+			for _, volume := range serviceEntry.Overrides.Volumes {
+				if volume.Source() == "" {
+					return errors.New("stack service volume source is required")
+				}
+				if volume.Destination() == "" {
+					return errors.New("stack service volume destination is required")
+				}
+			}
+			for _, port := range serviceEntry.Overrides.Ports {
+				if port.Target <= 0 {
+					return errors.New("stack service ports.target must be greater than zero")
+				}
+				if port.Published <= 0 {
+					return errors.New("stack service ports.published must be greater than zero")
+				}
+			}
+			if _, ok := serviceNames[serviceEntry.Name]; !ok && serviceEntry.Overrides.Image == "" {
+				return fmt.Errorf("stack references unknown service: %s", serviceEntry.Name)
+			}
+		}
+		if _, err := c.ResolveStackServices(stack); err != nil {
+			return err
 		}
 		if _, exists := stackSeen[stack.Metadata.Name]; exists {
 			return errors.New("stack names must be unique")
@@ -320,6 +542,41 @@ func (c *Catalog) Validate() error {
 			return errors.New("architecture names must be unique")
 		}
 		architectureSeen[architecture.Metadata.Name] = struct{}{}
+	}
+	return nil
+}
+
+func validateService(service Service) error {
+	if service.APIVersion != APIVersion {
+		return errors.New("service has unsupported apiVersion")
+	}
+	if service.Kind != "Service" {
+		return errors.New("catalog item kind must be Service")
+	}
+	if service.Metadata.Name == "" {
+		return errors.New("service metadata.name is required")
+	}
+	if service.Metadata.Description == "" {
+		return errors.New("service metadata.description is required")
+	}
+	if service.Spec.Image == "" {
+		return errors.New("service spec.image is required")
+	}
+	for _, port := range service.Spec.Ports {
+		if port.Target <= 0 {
+			return errors.New("service spec.ports.target must be greater than zero")
+		}
+		if port.Published <= 0 {
+			return errors.New("service spec.ports.published must be greater than zero")
+		}
+	}
+	for _, volume := range service.Spec.Volumes {
+		if volume.Source() == "" {
+			return errors.New("service spec.volumes.name is required")
+		}
+		if volume.Destination() == "" {
+			return errors.New("service spec.volumes.target is required")
+		}
 	}
 	return nil
 }
@@ -385,10 +642,10 @@ func (c *Catalog) FindArchitecture(name string) (Architecture, bool) {
 func (c *Catalog) ResolveStackServices(stack Stack) ([]Service, error) {
 	services := make([]Service, 0, len(stack.Spec.Services))
 	ports := map[int]string{}
-	for _, serviceName := range stack.Spec.Services {
-		service, ok := c.FindService(serviceName)
-		if !ok {
-			return nil, fmt.Errorf("stack references unknown service: %s", serviceName)
+	for _, serviceEntry := range stack.Spec.Services {
+		service, err := c.ApplyServiceOverrides(serviceEntry.Name, serviceEntry.Overrides)
+		if err != nil {
+			return nil, err
 		}
 		for _, port := range service.Spec.Ports {
 			if owner, exists := ports[port.Published]; exists {

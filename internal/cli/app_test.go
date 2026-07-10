@@ -162,6 +162,7 @@ func TestRunServiceDefaultsToServiceHelp(t *testing.T) {
 		"DevBox Service commands",
 		"devbox service <subcommand>",
 		"devbox service up postgres --version 16",
+		"--image postgres:16",
 	}
 	for _, text := range expected {
 		if !strings.Contains(output, text) {
@@ -189,10 +190,11 @@ func TestRunServiceHelp(t *testing.T) {
 		"render <name>",
 		"list",
 		"info <name>",
-		"up <name> [--version v]",
+		"up <name> [options]",
 		"down <name>",
 		"logs <name>",
 		"devbox service up postgres --version 16",
+		"--env POSTGRES_DB:demo",
 	}
 	for _, text := range expected {
 		if !strings.Contains(output, text) {
@@ -381,6 +383,42 @@ func TestRunServiceUpWithVersionOverride(t *testing.T) {
 	}
 }
 
+func TestRunServiceUpWithExplicitOverrides(t *testing.T) {
+	runner := &fakeServiceRunner{
+		result: localruntime.Result{
+			Workspace:   "/tmp/devbox/services/postgres",
+			ComposeFile: "/tmp/devbox/services/postgres/docker-compose.yml",
+		},
+	}
+	app := NewWithServiceRunner(runner)
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{
+		"service", "up", "postgres",
+		"--image", "postgres:15",
+		"--target-port", "5432",
+		"--published-port", "55432",
+		"--volume", "$PWD/data:/var/lib/postgresql/data",
+		"--env", "POSTGRES_DB:airflow",
+	}, &stdout, &stderr)
+	if err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+	if runner.service.Spec.Image != "postgres:15" {
+		t.Fatalf("image mismatch: got %q", runner.service.Spec.Image)
+	}
+	if len(runner.service.Spec.Ports) != 1 || runner.service.Spec.Ports[0].Published != 55432 {
+		t.Fatalf("ports mismatch: %#v", runner.service.Spec.Ports)
+	}
+	if len(runner.service.Spec.Volumes) != 1 || runner.service.Spec.Volumes[0].LocalPath != "$PWD/data" {
+		t.Fatalf("volumes mismatch: %#v", runner.service.Spec.Volumes)
+	}
+	if got := runner.service.Spec.Env["POSTGRES_DB"]; got != "airflow" {
+		t.Fatalf("env mismatch: got %q", got)
+	}
+}
+
 func TestRunServiceUpWithoutName(t *testing.T) {
 	app := NewWithServiceRunner(&fakeServiceRunner{})
 	var stdout bytes.Buffer
@@ -429,6 +467,76 @@ func TestRunServiceUpRejectsUnknownOption(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "unknown service up option: --detach=false") {
 		t.Fatalf("expected unknown option in stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunServiceUpRejectsMismatchedPortPairs(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"service", "up", "postgres", "--target-port", "5432"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected mismatch error")
+	}
+	if !strings.Contains(stderr.String(), "service up requires matching --target-port and --published-port pairs") {
+		t.Fatalf("expected port mismatch error, got %q", stderr.String())
+	}
+}
+
+func TestRunServiceUpImageRequiresValue(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"service", "up", "postgres", "--image"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected error for missing image")
+	}
+	if !strings.Contains(stderr.String(), "service up --image requires an image") {
+		t.Fatalf("expected image error in stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunServiceUpRejectsInvalidTargetPort(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"service", "up", "postgres", "--target-port", "abc"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected invalid target port error")
+	}
+	if !strings.Contains(stderr.String(), "service up --target-port requires a number") {
+		t.Fatalf("expected target port error in stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunServiceUpRejectsInvalidVolumeMapping(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"service", "up", "postgres", "--volume", "broken"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected invalid volume error")
+	}
+	if !strings.Contains(stderr.String(), "service up --volume requires a source:target mapping") {
+		t.Fatalf("expected volume error in stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunServiceUpRejectsInvalidEnvMapping(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"service", "up", "postgres", "--env", "broken"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected invalid env error")
+	}
+	if !strings.Contains(stderr.String(), "service up --env requires a name:value mapping") {
+		t.Fatalf("expected env error in stderr, got %q", stderr.String())
 	}
 }
 
@@ -673,6 +781,20 @@ func TestRunServiceStatusWithoutName(t *testing.T) {
 	}
 }
 
+func TestRunServiceStatusRuntimeError(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{err: errors.New("docker unavailable")})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"service", "status", "postgres"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected runtime error")
+	}
+	if !strings.Contains(stderr.String(), "failed to read service status postgres: docker unavailable") {
+		t.Fatalf("expected runtime error in stderr, got %q", stderr.String())
+	}
+}
+
 func TestRunServiceRestart(t *testing.T) {
 	runner := &fakeServiceRunner{
 		result: localruntime.Result{
@@ -703,6 +825,20 @@ func TestRunServiceRestart(t *testing.T) {
 	}
 	if stderr.Len() != 0 {
 		t.Fatalf("expected empty stderr, got %q", stderr.String())
+	}
+}
+
+func TestRunServiceRestartRuntimeError(t *testing.T) {
+	app := NewWithServiceRunner(&fakeServiceRunner{err: errors.New("docker unavailable")})
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+
+	err := app.Run([]string{"service", "restart", "postgres"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected runtime error")
+	}
+	if !strings.Contains(stderr.String(), "failed to restart service postgres: docker unavailable") {
+		t.Fatalf("expected runtime error in stderr, got %q", stderr.String())
 	}
 }
 
@@ -1355,6 +1491,49 @@ func TestImageWithVersionAddsTagWhenImageHasNoTag(t *testing.T) {
 	got := imageWithVersion("redis", "7")
 	if got != "redis:7" {
 		t.Fatalf("imageWithVersion mismatch: got %q", got)
+	}
+}
+
+func TestParseVolumeOverrideNamedVolume(t *testing.T) {
+	volume, err := parseVolumeOverride("postgres_data:/var/lib/postgresql/data")
+	if err != nil {
+		t.Fatalf("parseVolumeOverride returned error: %v", err)
+	}
+	if volume.Name != "postgres_data" || volume.Target != "/var/lib/postgresql/data" {
+		t.Fatalf("volume mismatch: %#v", volume)
+	}
+}
+
+func TestParseVolumeOverrideRejectsInvalidMapping(t *testing.T) {
+	if _, err := parseVolumeOverride("broken"); err == nil {
+		t.Fatal("expected invalid volume mapping error")
+	}
+}
+
+func TestParseEnvOverrideRejectsInvalidMapping(t *testing.T) {
+	if _, err := parseEnvOverride("broken"); err == nil {
+		t.Fatal("expected invalid env mapping error")
+	}
+}
+
+func TestParseCLIIntFlagRejectsInvalidNumber(t *testing.T) {
+	if _, err := parseCLIIntFlag("service up --target-port", []string{"service", "up", "postgres", "abc"}, 2); err == nil {
+		t.Fatal("expected invalid number error")
+	}
+}
+
+func TestServiceUpOptionsOverridesBuildsPorts(t *testing.T) {
+	overrides, err := serviceUpOptions{
+		image:          "postgres:16",
+		targetPorts:    []int{5432},
+		publishedPorts: []int{55432},
+		env:            []catalog.EnvVar{{Name: "POSTGRES_DB", Value: "app"}},
+	}.overrides()
+	if err != nil {
+		t.Fatalf("overrides returned error: %v", err)
+	}
+	if overrides.Image != "postgres:16" || len(overrides.Ports) != 1 || overrides.Ports[0].Published != 55432 {
+		t.Fatalf("overrides mismatch: %#v", overrides)
 	}
 }
 

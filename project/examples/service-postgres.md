@@ -37,6 +37,8 @@ User workflow:
 ```bash
 devbox service up postgres
 devbox service up postgres --version 16
+devbox service up postgres --image postgres:16 --target-port 5432 --published-port 55432
+devbox service up postgres --env POSTGRES_DB:demo --volume $PWD/data:/var/lib/postgresql/data
 devbox service logs postgres
 devbox service down postgres
 ```

@@ -1008,7 +1008,7 @@ func testStack() catalog.Stack {
 			Description: "Local identity Stack",
 		},
 		Spec: catalog.StackSpec{
-			Services: []string{"postgres", "keycloak"},
+			Services: catalog.StackServices{{Name: "postgres"}, {Name: "keycloak"}},
 		},
 	}
 }
@@ -1069,7 +1069,7 @@ func testLakehouseStack() catalog.Stack {
 			Description: "Minimal lakehouse local stack",
 		},
 		Spec: catalog.StackSpec{
-			Services: []string{"minio", "trino-trino-coordinator", "pyspark"},
+			Services: catalog.StackServices{{Name: "minio"}, {Name: "trino-trino-coordinator"}, {Name: "pyspark"}},
 		},
 	}
 }

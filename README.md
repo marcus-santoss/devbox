@@ -52,6 +52,8 @@ devbox service info postgres
 devbox service render postgres
 devbox service up postgres
 devbox service up postgres --version 16
+devbox service up postgres --image postgres:16 --target-port 5432 --published-port 55432
+devbox service up postgres --env POSTGRES_DB:demo --volume $PWD/data:/var/lib/postgresql/data
 devbox service status postgres
 devbox service restart postgres
 devbox service logs postgres
@@ -85,8 +87,8 @@ The catalog is embedded from JSON manifests in `internal/catalog/services`.
 Current catalog contents:
 
 - 5 curated MVP Services: `postgres`, `mongodb`, `valkey`, `nginx` and `minio`.
-- 99 imported Services generated from `~/Containers/compose/*.yaml`.
-- 104 Service manifests total.
+- 97 imported Services generated from `~/Containers/compose/*.yaml`.
+- 102 Service manifests total.
 - 6 Stack manifests: `airflow`, `django-dev`, `fastapi-dev`, `keycloak`, `lakehouse` and `observability`.
 - 1 Architecture manifest: `lakehouse`.
 
@@ -98,7 +100,7 @@ Sensitive environment values in imported manifests are sanitized to `${VAR:-}` p
 
 Stack manifests are embedded from JSON files in `internal/catalog/stacks`.
 
-Each Stack declares an ordered list of Service names. DevBox resolves the Services from the catalog, preserves manifest order and rejects published-port conflicts before rendering or running the Stack.
+Each Stack declares an ordered list of service entries. A stack entry can reference a catalog Service directly or define inline overrides for `image`, `ports`, `volumes` and `env`. DevBox preserves manifest order and rejects published-port conflicts before rendering or running the Stack.
 
 `keycloak` currently resolves to:
 

@@ -45,6 +45,26 @@ func TestRenderServiceWithoutOptionalSections(t *testing.T) {
 	}
 }
 
+func TestRenderServiceWithBindMountDoesNotDeclareNamedVolume(t *testing.T) {
+	service := catalog.Service{
+		Metadata: catalog.Metadata{Name: "postgres"},
+		Spec: catalog.ServiceSpec{
+			Image: "postgres:17",
+			Volumes: []catalog.Volume{
+				{LocalPath: "$PWD/data", ContainerPath: "/var/lib/postgresql/data"},
+			},
+		},
+	}
+
+	got := RenderService(service)
+	if !strings.Contains(got, "- $PWD/data:/var/lib/postgresql/data") {
+		t.Fatalf("expected bind mount in compose, got %q", got)
+	}
+	if strings.Contains(got, "\nvolumes:\n") {
+		t.Fatalf("did not expect named volumes section, got %q", got)
+	}
+}
+
 func TestRenderDefaultCatalogServices(t *testing.T) {
 	catalog, err := catalog.LoadDefault()
 	if err != nil {
