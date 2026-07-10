@@ -1,0 +1,14 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Stack",
+  "metadata": {
+    "name": "flink",
+    "description": "Apache Flink local stack"
+  },
+  "spec": {
+    "services": [
+      "flink-jobmanager",
+      "flink-taskmanager"
+    ]
+  }
+}

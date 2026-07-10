@@ -197,7 +197,7 @@ manual Docker validation for architecture up and workspace artifact generation
 The embedded catalog currently contains:
 
 - 84 Service JSON manifests: 5 curated MVP Services and 79 imported Services from `~/Containers/compose/*.yaml`.
-- 6 Stack JSON manifests: `airflow`, `django-dev`, `fastapi-dev`, `keycloak`, `lakehouse` and `observability`.
+- 12 Stack JSON manifests: `airflow`, `django-dev`, `druid`, `fastapi-dev`, `flink`, `keycloak`, `lakehouse`, `observability`, `openmetadata`, `pinot`, `pulsar` and `trino`.
 - 1 Architecture JSON manifest: `lakehouse`.
 
 Real Docker execution for:

@@ -1,0 +1,17 @@
+{
+  "apiVersion": "devbox/v1",
+  "kind": "Stack",
+  "metadata": {
+    "name": "druid",
+    "description": "Apache Druid local stack"
+  },
+  "spec": {
+    "services": [
+      "druid-coordinator",
+      "druid-broker",
+      "druid-historical",
+      "druid-middlemanager",
+      "druid-router"
+    ]
+  }
+}

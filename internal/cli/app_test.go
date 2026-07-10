@@ -969,7 +969,7 @@ func TestRunStackList(t *testing.T) {
 		t.Fatalf("Run returned error: %v", err)
 	}
 	output := stdout.String()
-	for _, text := range []string{"Stacks (", "NAME", "--------", "airflow", "django-dev", "fastapi-dev", "keycloak", "observability"} {
+	for _, text := range []string{"Stacks (", "NAME", "--------", "airflow", "druid", "flink", "openmetadata", "pinot", "pulsar", "trino"} {
 		if !strings.Contains(output, text) {
 			t.Fatalf("expected stack list output to contain %q, got %q", text, output)
 		}

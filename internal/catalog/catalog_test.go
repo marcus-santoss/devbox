@@ -15,8 +15,8 @@ func TestLoadDefault(t *testing.T) {
 	if len(catalog.Services) != 84 {
 		t.Fatalf("expected 84 default services, got %d", len(catalog.Services))
 	}
-	if len(catalog.Stacks) != 6 {
-		t.Fatalf("expected 6 default stacks, got %d", len(catalog.Stacks))
+	if len(catalog.Stacks) != 12 {
+		t.Fatalf("expected 12 default stacks, got %d", len(catalog.Stacks))
 	}
 	if len(catalog.Architectures) != 1 {
 		t.Fatalf("expected 1 default architecture, got %d", len(catalog.Architectures))
@@ -261,7 +261,7 @@ func TestListStacksSortedByName(t *testing.T) {
 	}
 
 	stacks := catalog.ListStacks()
-	names := []string{"airflow", "django-dev", "fastapi-dev", "keycloak", "lakehouse", "observability"}
+	names := []string{"airflow", "django-dev", "druid", "fastapi-dev", "flink", "keycloak", "lakehouse", "observability", "openmetadata", "pinot", "pulsar", "trino"}
 	for i, want := range names {
 		if stacks[i].Metadata.Name != want {
 			t.Fatalf("stack %d mismatch: want %q, got %q", i, want, stacks[i].Metadata.Name)

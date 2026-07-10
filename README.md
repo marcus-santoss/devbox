@@ -89,7 +89,7 @@ Current catalog contents:
 - 5 curated MVP Services: `postgres`, `mongodb`, `valkey`, `nginx` and `minio`.
 - 79 imported Services generated from `~/Containers/compose/*.yaml`.
 - 84 Service manifests total.
-- 6 Stack manifests: `airflow`, `django-dev`, `fastapi-dev`, `keycloak`, `lakehouse` and `observability`.
+- 12 Stack manifests: `airflow`, `django-dev`, `druid`, `fastapi-dev`, `flink`, `keycloak`, `lakehouse`, `observability`, `openmetadata`, `pinot`, `pulsar` and `trino`.
 - 1 Architecture manifest: `lakehouse`.
 
 Multi-Service Compose files are normalized into pure product or component Service names. Stack-specific customization now belongs in Stack manifests through inline overrides.
